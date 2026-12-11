@@ -527,6 +527,81 @@ static void draw_song_picture(const Xf *t, int song_idx, float wiggle, const Pos
         circle(&s, 17, 8, 4, C_PINK, 0);
         break;
     }
+    case 8: {           /* Jingle Bells: two golden sleigh bells on a red bow */
+        Xf s = xf_child(t, 0, -6, wiggle * 1.5f);
+        for (int side = -1; side <= 1; side += 2) {
+            float sx = (float)side;
+            Xf b = xf_child(&s, sx * 26.0f, 14, sx * (.25f + wiggle * 2.0f));
+            circle(&b, 0, 0, 26, C_GOLD, 1);
+            stroke(&b, -22, -12, 22, -12, 3, C_YELLOW);
+            circle(&b, 0, 20, 4, C_DARK, 0);
+        }
+        const float bow_l[6] = {0, -30, -30, -48, -30, -14};
+        const float bow_r[6] = {0, -30, 30, -48, 30, -14};
+        poly(&s, bow_l, 3, C_RED, 1);
+        poly(&s, bow_r, 3, C_RED, 1);
+        circle(&s, 0, -30, 7, C_RED, 0);
+        eyes(&s, -34, -18, 10, 3.5f, p);
+        eyes(&s, 18, 34, 10, 3.5f, p);
+        mouth(&s, -26, 22, 8, p);
+        mouth(&s, 26, 22, 8, p);
+        break;
+    }
+    case 9: {           /* Deck the Halls: a holly wreath with a red bow */
+        Xf s = xf_child(t, 0, 0, wiggle * .6f);
+        for (int i = 0; i < 12; ++i) {
+            float a = (float)i / 12.0f, c = fm_sin_turns(a + .25f), d = fm_sin_turns(a);
+            Xf l = xf_child(&s, c * 44.0f, d * 44.0f, a * 6.2831853f);
+            ellipse(&l, 0, 0, 10, 18, (i & 1) ? C_GREEN : C_DGREEN, i == 0);
+        }
+        for (int i = 0; i < 6; ++i) {
+            float a = (float)i / 6.0f + .08f;
+            circle(&s, fm_sin_turns(a + .25f) * 44.0f, fm_sin_turns(a) * 44.0f, 5, C_RED, 0);
+        }
+        const float bow_l[6] = {0, 44, -24, 30, -24, 58};
+        const float bow_r[6] = {0, 44, 24, 30, 24, 58};
+        poly(&s, bow_l, 3, C_RED, 0);
+        poly(&s, bow_r, 3, C_RED, 0);
+        circle(&s, 0, 44, 6, C_RED, 0);
+        eyes(&s, -10, 10, -6, 4, p);
+        mouth(&s, 0, 8, 10, p);
+        break;
+    }
+    case 10: {          /* We Wish You a Merry Christmas: a Christmas tree with a star on top */
+        Xf s = xf_child(t, 0, 4, wiggle * .5f);
+        rounded(&s, -9, 36, 18, 18, 2, C_BROWN, 1);
+        const float tiers[3][6] = {{-58, 40, 58, 40, 0, -4}, {-46, 14, 46, 14, 0, -32}, {-34, -14, 34, -14, 0, -58}};
+        for (int i = 0; i < 3; ++i)
+            poly(&s, tiers[i], 3, C_DGREEN, i == 0);
+        static const float balls[6][2] = {{-30, 30}, {26, 32}, {-18, 6}, {20, 4}, {-6, -24}, {8, 20}};
+        static const uint8_t ball_colors[6] = {C_RED, C_BLUE, C_GOLD, C_PINK, C_RED, C_ORANGE};
+        for (int i = 0; i < 6; ++i)
+            circle(&s, balls[i][0], balls[i][1], 5, ball_colors[i], 0);
+        star_shape(&s, 0, -62, 14, 6, 5, wiggle, C_YELLOW, 0);
+        eyes(&s, -10, 10, -6, 3.5f, p);
+        mouth(&s, 0, 8, 9, p);
+        break;
+    }
+    case 11: {          /* Silent Night: a sleepy crescent moon and two little stars */
+        Xf s = xf_child(t, 0, 0, wiggle * .5f - .3f);
+        float pts[34];
+        for (int i = 0; i <= 8; ++i) {          /* outer edge round the left, inner edge back */
+            float a = .25f + (float)i / 16.0f;
+            pts[2 * i] = fm_sin_turns(a + .25f) * 50.0f;
+            pts[2 * i + 1] = fm_sin_turns(a) * 50.0f;
+        }
+        for (int i = 0; i < 8; ++i) {
+            float a = .25f + (float)(8 - i) / 16.0f;
+            pts[18 + 2 * i] = 18.0f + fm_sin_turns(a + .25f) * 44.0f;
+            pts[18 + 2 * i + 1] = fm_sin_turns(a) * 40.0f;
+        }
+        poly(&s, pts, 17, C_YELLOW, 1);
+        eyes(&s, -42, -32, -6, 3, p);
+        mouth(&s, -37, 12, 7, p);
+        star_shape(t, 48, -40, 11, 5, 5, wiggle * 2.0f, C_GOLD, 0);
+        star_shape(t, 34, 34, 7, 3, 5, -wiggle * 2.0f, C_LIGHT, 0);
+        break;
+    }
     default:
         draw_star(t, wiggle, p);
         break;

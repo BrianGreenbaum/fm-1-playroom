@@ -2,7 +2,7 @@
 """Cut the spoken names (ElevenLabs takes in sounds/voice) into 4-bit IMA ADPCM clips at 8 kHz for the firmware.
 
 Each sounds/voice/<bank>.mp3 holds every name of a bank, read one after another; items.json gives each name's
-start and end in seconds (from the generation's word timings). Usage:
+start and end in seconds (from the generation's word timings), and optionally the take it comes from. Usage:
     python3 tools/make_voice.py [app/voice_gen.h] [preview_dir]
 """
 import json
@@ -95,12 +95,17 @@ def main(dst=ROOT / "app" / "voice_gen.h", preview=None):
     data, clips, names = bytearray(), [], []
     first = {}
     for bank in BANKS:
-        x = decode(SRC / f"{bank}.mp3", 44100)
         first[bank] = len(clips)
         row = items[bank]
-        for k, (name, s, e) in enumerate(row):
-            lo = max(row[k - 1][2] + .05 if k else 0, s - .15)
-            hi = min(row[k + 1][1] - .05 if k + 1 < len(row) else len(x) / 44100, e + .3)
+        takes = {}
+        for k, (name, s, e, *src) in enumerate(row):
+            src = src[0] if src else bank       # a later take can add names to a bank
+            if src not in takes:
+                takes[src] = decode(SRC / f"{src}.mp3", 44100)
+            x = takes[src]
+            same = lambda j: 0 <= j < len(row) and (row[j][3] if len(row[j]) > 3 else bank) == src
+            lo = max(row[k - 1][2] + .05 if same(k - 1) else 0, s - .15)
+            hi = min(row[k + 1][1] - .05 if same(k + 1) else len(x) / 44100, e + .3)
             y = resample(trim(x[int(lo * 44100):int(hi * 44100)], 44100), 44100, RATE)
             y = y / max(1e-6, np.abs(y).max()) * 0.92
             packed, dec = adpcm(y)
