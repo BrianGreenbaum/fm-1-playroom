@@ -173,7 +173,7 @@ async function prepare() {
     const [{ productOf, logicalImage, checkUfw }, ota, ports] = modules;
     const product = productOf(raw), image = logicalImage(raw);
     checkUfw(image);
-    if (!/^FM-1_7214\d{2,6}$/.test(product) || !ota.hasLoader(image)) {
+    if (!/^FM-1_7215\d{2,6}$/.test(product) || !ota.hasLoader(image)) {
       throw new Error("This package is missing the Playroom identity or its FM-1 update loader.");
     }
     firmware = { product, image };
