@@ -134,6 +134,7 @@ static void preview_item(void)
     }
     sound_note_off(PREVIEW_OWNER);
     sound_note_on(PREVIEW_OWNER, kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 53 : 65 + 12 * octave, .8f, 1);
+    sound_note_off(PREVIEW_OWNER);   /* a short preview: held for the minimum note length, then released */
     plat_unlock(lock);
 }
 
