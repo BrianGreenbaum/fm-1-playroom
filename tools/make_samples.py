@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Turn the animal calls (8-bit mu-law, 11025 Hz) into a C header for the firmware."""
+import json
 import sys
 from pathlib import Path
 
@@ -32,6 +33,18 @@ def main(src, dst):
     out.append("/* the black keys' call: a second take where one was chosen, else the same */")
     out.append("static const int8_t *const animal_alt_samples[] = {" + ", ".join(alts) + "};")
     out.append("static const uint32_t animal_alt_lengths[] = {" + ", ".join(f"sizeof {a}" for a in alts) + "};")
+    roots = json.loads((src / "roots.json").read_text()) if (src / "roots.json").exists() else {}
+
+    def shift(name):
+        root = roots.get(name, {}).get("root")
+        if root is None:
+            return 0.0
+        return (root - 66.0 + 6.0) % 12.0 - 6.0   # the call's pitch class, as semitones from F#4 (-6..6)
+
+    out.append("/* semitones from F#4 to each call's own pitch class (tools/find_roots.py); 0 for untuned calls */")
+    out.append("static const float animal_shift[] = {" + ", ".join(f"{shift(n):.2f}f" for n in ORDER) + "};")
+    out.append("static const float animal_alt_shift[] = {" + ", ".join(
+        f"{shift(n + '_alt') if (src / f'{n}_alt.mulaw').exists() else shift(n):.2f}f" for n in ORDER) + "};")
     out.append(f"#define ANIMAL_SAMPLE_BYTES {total}u")
     text = "\n".join(out) + "\n"
     path = Path(dst)

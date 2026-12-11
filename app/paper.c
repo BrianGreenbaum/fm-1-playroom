@@ -65,13 +65,44 @@ static void paper_palette(void)
         ink_swapped[i] = swap16(paper_rgb[i]);
 }
 
+/* Knob 3 moves the sky through the day: dawn, day, golden afternoon, sunset, dusk, night.
+   Each stop gives the sky, the grass and the shadow colour; values between stops are blended. */
+static const uint8_t day_stops[6][10] = {
+    /* knob, sky rgb, grass rgb, shadow rgb */
+    {0,   248, 196, 182,  150, 188, 140,  196, 140, 128},
+    {30,  246, 215, 167,  140, 192, 132,  185, 143,  98},
+    {50,  250, 206, 132,  132, 180, 112,  186, 128,  76},
+    {66,  240, 146, 102,  112, 146,  98,  164,  90,  70},
+    {82,  128,  86, 138,   82, 104,  92,   66,  48,  90},
+    {100,  59,  53,  97,   78, 107,  90,   38,  32,  70},
+};
+static uint8_t sky_time = 30;
+static uint16_t day_bg, day_gr, day_sh;
+
+static void set_daylight(int knob)
+{
+    if (knob < 0) knob = 0;
+    if (knob > 100) knob = 100;
+    sky_time = (uint8_t)knob;
+    unsigned i = 0;
+    while (i < 4u && knob > day_stops[i + 1][0])
+        ++i;
+    const uint8_t *a = day_stops[i], *b = day_stops[i + 1];
+    float f = (float)(knob - a[0]) / (float)(b[0] - a[0]);
+    uint8_t c[9];
+    for (unsigned k = 0; k < 9; ++k)
+        c[k] = (uint8_t)((float)a[k + 1] + ((float)b[k + 1] - (float)a[k + 1]) * f + .5f);
+    day_bg = swap16(RGB(c[0], c[1], c[2]));
+    day_gr = swap16(RGB(c[3], c[4], c[5]));
+    day_sh = swap16(RGB(c[6], c[7], c[8]));
+    night_mode = knob >= 80;
+}
+
 static uint16_t ink(int color)
 {
-    if (night_mode) {
-        if (color == C_BG) color = C_BGN;
-        else if (color == C_GR) color = C_GRN;
-        else if (color == C_SH) color = C_SHN;
-    }
+    if (color == C_BG) return day_bg;
+    if (color == C_GR) return day_gr;
+    if (color == C_SH) return day_sh;
     return ink_swapped[color];
 }
 

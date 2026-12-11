@@ -63,7 +63,7 @@ void app_init(void)
     teach_pos = 0;
     knob_size = 50;
     knob_silly = 0;
-    knob_night = 20;
+    knob_night = 30;
     knob_echo = 0;
     panel_buttons = panel_keys = 0;
     sleeping = was_playing = 0;
@@ -126,6 +126,10 @@ static void preview_item(void)
     int kind, idx;
     current_source(&kind, &idx);
     uint32_t lock = plat_lock();
+    if (song_playing) {               /* the song itself shows off the new sound */
+        plat_unlock(lock);
+        return;
+    }
     sound_note_off(PREVIEW_OWNER);
     sound_note_on(PREVIEW_OWNER, kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 53 : 65, .8f, 1);
     plat_unlock(lock);
@@ -206,6 +210,17 @@ static void toggle_song(uint32_t now)
         app_say(songs[song].name, NULL);
     }
     frame_pending = 1;
+}
+
+/* a playing song carries on in whatever sound is picked now */
+static void follow_sound(void)
+{
+    int kind, idx;
+    current_source(&kind, &idx);
+    uint32_t lock = plat_lock();
+    if (song_playing)
+        song_set_source(kind, idx);
+    plat_unlock(lock);
 }
 
 static void turn_knob(volatile uint8_t *value, int steps, const char *label, uint32_t now)
@@ -289,10 +304,7 @@ static void panel_input(void)
     }
     if (preset) {
         bank = (uint8_t)wrap(bank, preset, BANK_COUNT);
-        uint32_t lock = plat_lock();
-        if (song_playing)
-            song_stop();
-        plat_unlock(lock);
+        follow_sound();
         teach_pos = 0;
         show_card(bank_names[bank], CARD_BANK, now);
         app_say(bank_names[bank], item_name());
@@ -300,6 +312,7 @@ static void panel_input(void)
     }
     if (algo) {
         items[bank] = (uint8_t)wrap(items[bank], algo, bank_sizes[bank]);
+        follow_sound();
         show_card(item_name(), CARD_ITEM, now);
         app_say(item_name(), NULL);
         character_changed(now);
@@ -320,7 +333,10 @@ static void panel_input(void)
     }
     if (knob[0]) turn_knob(&knob_size, knob[0], "SIZE", now);
     if (knob[1]) turn_knob(&knob_silly, knob[1], "SILLY", now);
-    if (knob[2]) turn_knob(&knob_night, knob[2], knob_night + knob[2] * 4 > 50 ? "NIGHT" : "DAY", now);
+    if (knob[2]) {
+        int v = clamp((int)knob_night + knob[2] * 4, 0, 100);
+        turn_knob(&knob_night, knob[2], v < 18 ? "MORNING" : v < 46 ? "DAY" : v < 60 ? "AFTERNOON" : v < 74 ? "SUNSET" : v < 86 ? "EVENING" : "NIGHT", now);
+    }
     if (knob[3]) turn_knob(&knob_echo, knob[3], "ECHO", now);
 
     for (unsigned i = 0; i < NB; ++i) {

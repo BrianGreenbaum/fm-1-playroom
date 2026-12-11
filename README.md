@@ -10,18 +10,18 @@ The art is drawn as paper cut-outs at 8 frames a second, like stop-motion, in a 
 
 ## Banks
 
-Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Every key gives the same full-size bounce.
+Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Every key gets the same size of reaction, picked from a hop, a lean toward the key, a stretch, a double hop and a wiggle.
 
 | Bank | Choices |
 | --- | --- |
-| Animals | Cow, duck, cat, dog, sheep, frog, bird, lion, pig, horse, chick, owl, elephant, donkey, goat and rooster. Keys play the call at different pitches. The pig uses a second call on the black keys. |
+| Animals | Cow, duck, cat, dog, sheep, frog, bird, lion, pig, horse, chick, owl, elephant, donkey, goat and rooster. One animal sings at a time, and each new key cuts the last call short so runs sound like a tune. Calls with a clear pitch are tuned so each key plays its real note. The pig uses a second call on the black keys. |
 | Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet and music box. |
 | Drums | Toy drums, bongos, pots and pans, body band, animal drums, marching band, steel drum, and rain and thunder. The keys are split into five drums, marked by dim key lights. |
 | Songs | Twinkle Twinkle, Mary's Lamb, Old MacDonald, Row Your Boat, Happy Birthday, London Bridge, Frère Jacques and Itsy Bitsy Spider. |
 
 ## Songs and teaching
 
-Turn **SELECT** to choose a song. Press **PLAY** and Playroom sings it, lighting the current key brightly and the next one dimly. Press PLAY again to stop.
+Turn **SELECT** to choose a song. Press **PLAY** and Playroom sings it, lighting the current key brightly and the next one dimly. Change the sound with PRESETS or ALGORITHM and the song carries on in the new sound. Press PLAY again to stop.
 
 In the Songs bank with the song stopped, the next key of the tune blinks. Press it to move on. Finishing the whole song throws a party.
 
@@ -29,9 +29,9 @@ In the Songs bank with the song stopped, the next key of the tune blinks. Press 
 
 | Control | What it does |
 | --- | --- |
-| K1 | Size. Bigger characters with lower voices, smaller with higher. |
-| K2 | Silly. Adds wobble to the voices and the art. |
-| K3 | Night. Turns the sky dark and the sound warm and soft. |
+| K1 | Size. Bigger characters with lower voices, smaller with higher, in whole semitones. |
+| K2 | Silly. Every note swoops up into place like a cartoon, voices wobble and the characters sway. |
+| K3 | Time of day. Morning, day, afternoon, sunset, evening and night, with the sun crossing the sky. From sunset on the sound turns warm and soft. |
 | K4 | Echo. Repeats each note, and the art bounces again. |
 | FX, SEL, ENV, LFO, EDIT | Boing, pop, whoosh, siren and honk. |
 | GLO | Party. |
@@ -48,7 +48,7 @@ Mashing six keys at once starts a party. After a minute without input, the chara
 python3 tools/preview.py
 ```
 
-Open the [local browser simulator](http://localhost:8814/emu/) and select **Switch on**. Click the keys or use the computer keyboard. The web build needs [Emscripten](https://emscripten.org/).
+Open the [local browser simulator](http://localhost:8815/emu/) and select **Switch on**. Click the keys or use the computer keyboard. The web build needs [Emscripten](https://emscripten.org/).
 
 ## Install on the FM-1
 
@@ -77,6 +77,6 @@ The smoke test covers banks, items, knobs, toys, the mash party, teaching, song 
 
 ## Animal sounds
 
-The animal calls were generated with Google Gemini as 10-second clips. `tools/pick_calls.py` finds the call in each clip, removes background noise and pre-roll, and writes 8-bit mu-law at 11 kHz, about 1.3 seconds at most. `sounds/animals/picks.json` records which take was chosen.
+The animal calls were generated with Google Gemini as 10-second clips. `tools/pick_calls.py` finds the call in each clip, removes background noise and pre-roll, and writes 8-bit mu-law at 11 kHz, about 1.3 seconds at most. `sounds/animals/picks.json` records which take was chosen. `tools/find_roots.py` measures each call's pitch into `sounds/animals/roots.json`, which you can edit by hand. A call without a clear pitch (bark, quack, oink) plays untuned.
 
 [Third-party firmware notices](THIRD_PARTY_NOTICES.md)

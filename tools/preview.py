@@ -86,7 +86,7 @@ def serve(assets, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=PROJECT_DIR / "app" / "build")
-    parser.add_argument("--port", type=int, default=8814)
+    parser.add_argument("--port", type=int, default=8815)
     args = parser.parse_args()
     try:
         serve(load_assets(args.build), args.port)
