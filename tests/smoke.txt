@@ -40,6 +40,18 @@ turn K3 -5
 expect night 10
 turn K4 1
 expect echo 4
+# OCT- and OCT+ shift the keys by octaves, -2 to +2.
+tap OCT+
+expect octave 1
+tap OCT+
+tap OCT+
+expect octave 2
+tap OCT-
+tap OCT-
+tap OCT-
+expect octave -1
+tap OCT+
+expect octave 0
 # Toy buttons.
 tap FX
 expect toys 1
