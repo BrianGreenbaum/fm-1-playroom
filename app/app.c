@@ -25,6 +25,7 @@ static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST
 static uint8_t bank, items[BANK_COUNT], song;
 static unsigned teach_pos;
 static int octave;                     /* OCT- and OCT+: -2 .. +2 octaves for the panel keys */
+static uint32_t select_at;             /* last SELECT turn: PLAY blinks to say "press me" */
 static const char *const octave_names[5] = {"LOW LOW", "LOW", "MIDDLE", "HIGH", "HIGH HIGH"};
 static uint32_t panel_buttons, panel_keys;
 static uint32_t last_input, wake_at, party_at, nap_at;
@@ -64,6 +65,7 @@ void app_init(void)
     song = 0;
     teach_pos = 0;
     octave = 0;
+    select_at = 0;
     knob_size = 50;
     knob_silly = 0;
     knob_night = 30;
@@ -287,6 +289,8 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
         button_dim = 0;
     if (playing)
         toys_lit |= LED_PLAY_GREEN;
+    else if (select_at && now - select_at < 6000u && ((now / 250u) & 1u) == 0)
+        toys_lit |= LED_PLAY_GREEN;           /* a song was just picked: PLAY blinks green until pressed */
     if (toys_lit != previous_lights || lit != previous_keys || mid != previous_mid || dim != previous_dim) {
         plat_lights(toys_lit, lit, button_dim, dim, glow);
         plat_lights_mid(0, mid & ~lit);
@@ -335,6 +339,7 @@ static void panel_input(void)
     }
     if (select) {
         song = (uint8_t)wrap(song, select, SONG_COUNT);
+        select_at = now ? now : 1u;
         teach_pos = 0;
         show_card(songs[song].name, CARD_SONG, now);
         app_say(songs[song].name, NULL);
@@ -362,6 +367,7 @@ static void panel_input(void)
             uint32_t lock = plat_lock();
             song_index = song;
             plat_unlock(lock);
+            select_at = 0;
             toggle_song(now);
         } else if (i == B_OCTDN || i == B_OCTUP) {
             shift_octave(i == B_OCTUP ? 1 : -1, now);
