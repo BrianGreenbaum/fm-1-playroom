@@ -8,14 +8,14 @@ static const char *const kit_names[KIT_COUNT] = {
     "TOY DRUMS", "BONGOS", "POTS AND PANS", "BODY BAND", "ROCK DRUMS", "MARCHING BAND", "STEEL DRUM", "LATIN DRUMS",
 };
 static const char *const kit_words[KIT_COUNT][5] = {
-    {"BOOM!", "TAP!", "BUM!", "BAP!", "CRASH!"},
+    {"BOOM!", "TAP!", "DOOM!", "POP!", "CRASH!"},
     {"DUM!", "DOO!", "BONG!", "CLONK!", "SHAKA!"},
     {"BONG!", "CLANG!", "CRASH!", "TING!", "TINK!"},
     {"STOMP!", "CLAP!", "SNAP!", "POP!", "TOK!"},
     {"BOOM!", "CRACK!", "TSS!", "DOOM!", "CRASH!"},
-    {"BOOM!", "RAT-A-TAT!", "BRRRM!", "CRASH!", "TING!"},
+    {"BOOM!", "RAT-A-TAT!", "CLICK!", "CRASH!", "TING!"},
     {"PLINK!", "PLINK!", "PLINK!", "PLINK!", "PLINK!"},
-    {"TUM!", "TOK!", "CLONK!", "SHAKA!", "JINGLE!"},
+    {"TUM!", "SLAP!", "CLONK!", "SHAKA!", "JINGLE!"},
 };
 static const uint8_t bar_colors[8] = {C_RED, C_ORANGE, C_YELLOW, C_GREEN, C_BLUE, C_PURPLE, C_PINK, C_RED};
 
