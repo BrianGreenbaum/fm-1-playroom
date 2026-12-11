@@ -53,8 +53,8 @@ static const Drum kits[KIT_COUNT][5] = {
     [KIT_TOY] = {
         {D_TONE(165, 46, 28, 8, 1.1f), .10f, 40, .2f, 0, 0, 0, 0, 1, -1, 0, 0},
         {D_TONE(200, 175, 40, 20, .45f), .75f, 15, .5f, 1, 0, 0, 0, 1, -1, 0, 0},
-        {D_TONE(150, 96, 12, 7, .95f), .05f, 30, .3f, 0, 0, 0, 0, 1, -1, 0, 0},
-        {D_TONE(230, 160, 12, 8, .9f), .05f, 30, .3f, 0, 0, 0, 0, 1, -1, 0, 0},
+        {D_TONE(130, 66, 9, 4.5f, 1.0f), .05f, 30, .3f, 0, 0, 0, 0, 1, -1, 0, 0},      /* deep boom tom */
+        {D_TONE(470, 330, 30, 15, .8f), .30f, 80, .7f, 1, 0, 0, 0, 1, -1, 0, 0},      /* bright pop tom */
         {D_NONE, .55f, 2.6f, .7f, 1, 0, .16f, 3100, 3, -1, 0, 0},
     },
     [KIT_BONGO] = {
@@ -82,20 +82,20 @@ static const Drum kits[KIT_COUNT][5] = {
         {D_TONE(150, 48, 30, 7, 1.25f), .15f, 60, .3f, 0, 0, 0, 0, 1, -1, 0, 0},
         {D_TONE(195, 175, 40, 18, .5f), .95f, 13, .6f, 1, 0, 0, 0, 1, -1, 0, 0},
         {D_NONE, .35f, 45, .85f, 1, 0, .8f, 3500, 38, -1, 0, 0},
-        {D_TONE(125, 95, 14, 8, 1.0f), .06f, 30, .3f, 0, 0, 0, 0, 1, -1, 0, 0},
+        {D_TONE(210, 150, 18, 9, 1.0f), .10f, 40, .4f, 0, 0, 0, 0, 1, -1, 0, 0},
         {D_NONE, .6f, 1.7f, .75f, 1, 0, .35f, 4300, 1.4f, -1, 0, 0},
     },
     [KIT_MARCH] = {
         {D_TONE(115, 52, 16, 4, 1.2f), .20f, 10, .05f, 0, 0, 0, 0, 1, -1, 0, 0},
         {D_TONE(230, 200, 40, 25, .3f), .90f, 9, .55f, 1, 0, 0, 0, 1, -1, 0, 0},
-        {D_NONE, .80f, 8, .5f, 1, 5, 0, 0, 1, -1, 0, 0},
+        {D_TONE(1650, 1600, 1, 38, .55f), .35f, 90, .8f, 1, 0, 0, 0, 1, -1, 0, 0},   /* rim click */
         {D_NONE, .65f, 2.0f, .7f, 1, 0, .30f, 2410, 2, -1, 0, 0},
         {D_TONE(2850, 2850, 1, 1.6f, .45f), 0, 1, .1f, 0, 0, .20f, 7610, 2.2f, -1, 0, 0},
     },
     [KIT_STEEL] = {{D_NONE, 0, 1, 0, 0, 0, 0, 0, 1, -1, 0, 0}},
     [KIT_LATIN] = {     /* low conga, high conga, cowbell, shaker, tambourine */
-        {D_TONE(185, 165, 50, 9, 1.0f), .18f, 60, .5f, 0, 0, 0, 0, 1, -1, 0, 0},
-        {D_TONE(270, 248, 50, 11, 1.0f), .2f, 70, .5f, 0, 0, 0, 0, 1, -1, 0, 0},
+        {D_TONE(150, 128, 40, 6, 1.1f), .12f, 50, .4f, 0, 0, 0, 0, 1, -1, 0, 0},      /* deep open tumba */
+        {D_TONE(340, 310, 60, 18, .7f), .60f, 85, .75f, 1, 0, 0, 0, 1, -1, 0, 0},     /* high conga slap */
         {D_TONE(810, 800, 1, 14, .25f), .02f, 60, .5f, 1, 0, .9f, 560, 9, -1, 0, 0},
         {D_NONE, .6f, 16, .75f, 1, 0, 0, 0, 1, -1, 0, 0},
         {D_NONE, .5f, 8, .8f, 1, 0, .55f, 5200, 6, -1, 0, 0},
@@ -108,6 +108,14 @@ static Voice voices[VOICE_COUNT];
 static Toy toys[TOY_COUNT];
 static PLAT_POOL int16_t ks_buf[VOICE_COUNT][KS_SIZE];
 static PLAT_POOL int16_t echo_buf[ECHO_SIZE];
+/* a small playroom: three damped combs and an allpass give every sound a little space around it */
+#define ROOM_A 1117u
+#define ROOM_B 1361u
+#define ROOM_C 1621u
+#define ROOM_D 557u
+static PLAT_POOL int16_t room_buf[ROOM_A + ROOM_B + ROOM_C + ROOM_D];
+static unsigned room_pos[4];
+static float room_lp[3];
 static float mulaw_table[256];
 static uint32_t echo_head, quarter, noise_seed = 0x2545f491u, voice_serial;
 static float echo_in, echo_feedback, echo_wet, warm_lp_l, warm_coeff = 1, vib_phase, click_gain, click_phase;
@@ -387,13 +395,22 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
             float dt = dt0;
             switch (v->idx) {
             case INST_PIANO: {
-                float a = fm_minf(1.0f, t * 300.0f) * fm_expf(-t * (1.1f + v->freq * .0035f));
-                float p = v->ph[0];
-                out = (fm_sin_turns(p) + .42f * fm_sin_turns(2.003f * p) + .16f * fm_sin_turns(3.01f * p)) * a * .62f;
-                out += frand() * fm_expf(-t * 90.0f) * .12f;
+                /* two slightly detuned strings, partials that fade faster the higher they are, a felt hammer */
+                float k = 1.1f + v->freq * .0035f;
+                float a = fm_minf(1.0f, t * 300.0f) * fm_expf(-t * k);
+                float p = v->ph[0], q = v->ph[1];
+                float s1 = fm_sin_turns(p) + .5f * fm_sin_turns(2.003f * p) * fm_expf(-t * k * .8f) +
+                           .25f * fm_sin_turns(3.009f * p) * fm_expf(-t * k * 1.6f) + .12f * fm_sin_turns(4.02f * p) * fm_expf(-t * k * 3.0f);
+                float s2 = fm_sin_turns(q) + .4f * fm_sin_turns(2.003f * q) * fm_expf(-t * k);
+                out = (s1 * .6f + s2 * .4f) * a * .55f;
+                v->lp += .3f * (frand() - v->lp);
+                out += v->lp * fm_expf(-t * 70.0f) * .25f;
                 v->ph[0] = p + dt;
+                v->ph[1] = q + dt * 1.0012f;
                 if (v->ph[0] >= 64.0f)
                     v->ph[0] -= 64.0f;
+                if (v->ph[1] >= 64.0f)
+                    v->ph[1] -= 64.0f;
                 if (!v->gate)
                     rel *= .99955f;
                 break;
@@ -456,11 +473,12 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
             }
             case INST_VIOLIN: {
                 float wob = t > .25f ? fm_sin_turns(t * 5.5f) * .007f * fm_minf(1.0f, (t - .25f) * 3.0f) : 0;
-                float s = saw(&v->ph[0], dt * (1.0f + wob));
+                float s = saw(&v->ph[0], dt * (1.0f + wob)) * .6f + saw(&v->ph[1], dt * (1.0f - wob * .7f) * 1.004f) * .4f;
                 v->lp += .32f * (s - v->lp);
                 v->lp2 += .32f * (v->lp - v->lp2);
                 float a = fm_minf(1.0f, t * 8.0f) * (.85f + .15f * fm_sin_turns(t * 1.3f));
-                out = (v->lp2 + frand() * .03f) * a * .75f;
+                float body = v->lp - v->lp2;                      /* a little of the wooden body's brightness */
+                out = (v->lp2 + body * .5f + frand() * .025f * a) * a * .75f;
                 if (!v->gate)
                     rel *= release_step(.35f);
                 break;
@@ -468,7 +486,7 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
             case INST_XYLO: {
                 float p = v->ph[0];
                 out = fm_sin_turns(p) * fm_expf(-t * 6.5f) + .30f * fm_sin_turns(3.0f * p) * fm_expf(-t * 22.0f) +
-                      .18f * fm_sin_turns(9.8f * p) * fm_expf(-t * 70.0f);
+                      .18f * fm_sin_turns(9.8f * p) * fm_expf(-t * 70.0f) + frand() * fm_expf(-t * 300.0f) * .25f;
                 out *= .8f;
                 v->ph[0] = p + dt;
                 if (v->ph[0] >= 64.0f)
@@ -483,13 +501,14 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 float n = frand();
                 v->lp += .08f * (n - v->lp);
                 float a = fm_minf(1.0f, t * 14.0f);
-                out = (s + .12f * fm_sin_turns(2.0f * v->ph[0]) + v->lp * (.06f + .45f * fm_expf(-t * 25.0f))) * a * .7f;   /* a little breath at the start, then a clear tone */
+                float s2 = sine_step(&v->ph[1], dt * (1.0f - wob) * 1.003f);
+                out = (s * .75f + s2 * .25f + .12f * fm_sin_turns(2.0f * v->ph[0]) + v->lp * (.06f + .45f * fm_expf(-t * 25.0f))) * a * .7f;   /* a little breath at the start, then a clear tone */
                 if (!v->gate)
                     rel *= release_step(.25f);
                 break;
             }
             case INST_TRUMPET: {
-                float scoop = fm_exp2f(-.12f * fm_expf(-t * 40.0f));
+                float scoop = fm_exp2f(-.12f * fm_expf(-t * 40.0f)) * (1.0f + (t > .35f ? fm_sin_turns(t * 5.5f) * .006f * fm_minf(1.0f, (t - .35f) * 2.5f) : 0));
                 float s = saw(&v->ph[0], dt * scoop);
                 float a = fm_minf(1.0f, t * 30.0f) * (.82f + .18f * fm_expf(-t * 6.0f));
                 float cut = .05f + .30f * a * (.8f + .2f * vel);
@@ -502,8 +521,8 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
             }
             default: {   /* music box */
                 float p = v->ph[0];
-                out = fm_sin_turns(p) * fm_expf(-t * 1.9f) + .22f * fm_sin_turns(5.4f * p) * fm_expf(-t * 7.0f) +
-                      .12f * fm_sin_turns(2.0f * p) * fm_expf(-t * 3.0f);
+                out = fm_sin_turns(p) * fm_expf(-t * 1.9f) * (1.0f + .08f * fm_sin_turns(t * 4.0f)) +
+                      .22f * fm_sin_turns(5.4f * p) * fm_expf(-t * 7.0f) + .12f * fm_sin_turns(2.0f * p) * fm_expf(-t * 3.0f);
                 out *= .7f;
                 v->ph[0] = p + dt;
                 if (v->ph[0] >= 64.0f)
@@ -831,6 +850,23 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
             echo_head = (echo_head + 1u) & (ECHO_SIZE - 1u);
         }
         float y = x + tap * echo_wet;
+        {
+            static const unsigned len[4] = {ROOM_A, ROOM_B, ROOM_C, ROOM_D}, base[4] = {0, ROOM_A, ROOM_A + ROOM_B, ROOM_A + ROOM_B + ROOM_C};
+            float wet = 0;
+            for (unsigned c = 0; c < 3; ++c) {
+                int16_t *b = &room_buf[base[c] + room_pos[c]];
+                float d = (float)*b * (1.0f / 32768.0f);
+                room_lp[c] += .45f * (d - room_lp[c]);
+                *b = (int16_t)(clip(x * .3f + room_lp[c] * .72f) * 32767.0f);
+                if (++room_pos[c] >= len[c]) room_pos[c] = 0;
+                wet += d;
+            }
+            int16_t *ab = &room_buf[base[3] + room_pos[3]];
+            float ad = (float)*ab * (1.0f / 32768.0f), ain = wet * .33f;
+            *ab = (int16_t)(clip(ain + ad * .5f) * 32767.0f);
+            if (++room_pos[3] >= len[3]) room_pos[3] = 0;
+            y += (ad - ain * .5f) * .28f;
+        }
         /* weather sounds, quiet and only for a few seconds after playing: rain patter and crickets */
         if (ambience_hold) --ambience_hold;
         amb_env += ((ambience_hold ? 1.0f : 0) - amb_env) * .00005f;
