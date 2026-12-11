@@ -51,6 +51,17 @@ python3 tools/preview.py
 
 Open the [local browser simulator](http://localhost:8820/emu/) and select **Switch on**. Click the keys or use the computer keyboard. The web build needs [Emscripten](https://emscripten.org/).
 
+## Hosted on Vercel
+
+`site/` is a ready-made static copy of the simulator (`/emu/`), the Install on FM-1 page (`/install/`) and the device package (`/firmware/playroom.fwsc`). `vercel.json` tells Vercel to serve it with no build step, so importing the repo in Vercel is all it takes, and every push to main redeploys. Install on FM-1 needs Chrome or Edge, and works there because Vercel serves over HTTPS.
+
+After a change, refresh it with:
+
+```sh
+FM1B_TOOLCHAIN=jieli ./build.sh && ./build.sh --web
+python3 tools/export_site.py
+```
+
 ## Install on the FM-1
 
 ```sh
@@ -58,7 +69,7 @@ FM1B_TOOLCHAIN=jieli ./build.sh
 python3 tools/preview.py
 ```
 
-From the simulator, choose **Install on FM-1**. In Chrome or Edge, connect the FM-1 with a USB data cable, allow MIDI access, select its port if asked, and choose **Install Playroom**. Keep the cable connected until the FM-1 restarts as `FM-1_721500`. The installer sends `app/build/playroom.fwsc`, or `prebuilt/playroom.fwsc` when there is no local device build. The prebuilt package is built from the same commit in a Linux environment and committed with each change, so a Mac without Docker can still install.
+From the simulator, choose **Install on FM-1**. In Chrome or Edge, connect the FM-1 with a USB data cable, allow MIDI access, select its port if asked, and choose **Install Playroom**. Keep the cable connected until the FM-1 restarts as `FM-1_721500`. The installer sends `app/build/playroom.fwsc`, or the committed `site/firmware/playroom.fwsc` when there is no local device build.
 
 You can also install that `.fwsc` file with [FM-Static](https://seajaysec.github.io/fm-static/). Back up other firmware's patches first. The [FM-1 Firmware Hub rescue guide](https://thefirmwarehub.com/kb/#the-usb-rescue) covers returning to stock.
 

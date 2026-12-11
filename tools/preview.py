@@ -44,7 +44,7 @@ def load_assets(build):
             assets[f"/install/{name}"] = ("text/javascript; charset=utf-8", source.read_bytes())
     package = build / "playroom.fwsc"
     if not package.is_file():   # no device toolchain here (macOS needs Docker): use the cloud-built package from the repo
-        package = PROJECT_DIR / "prebuilt" / "playroom.fwsc"
+        package = PROJECT_DIR / "site" / "firmware" / "playroom.fwsc"
     if package.is_file():
         print(f"firmware {package.relative_to(PROJECT_DIR)}")
         assets["/firmware/playroom.fwsc"] = ("application/octet-stream", package.read_bytes())
