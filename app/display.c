@@ -322,12 +322,11 @@ static void song_card(uint32_t now, float t)
     Xf c = xf(120, 120, k, k, 0);
     rounded(&c, -96, -96, 192, 192, 22, C_ORANGE, 1);
     Pose p = {.t = t};
-    Xf pic = xf(120, 120.0f - 24.0f * k, .82f * k, .82f * k, 0);
+    Xf pic = xf(120, 120.0f - 18.0f * k, .86f * k, .82f * k, 0);
     draw_song_picture(&pic, song, fm_sin_turns(t * .25f) * .06f, &p);
     const felucca_font_t *f = text_w(&FONT_M, songs[song].name) < 176 ? &FONT_M : &FONT_B;
     paper_still = 1;
-    text_center(120, 166, f, songs[song].name, C_LIGHT);
-    text_center(120, 194, &FONT_XS, "PLAY TO HEAR  -  REC TO PLAY ALONG", C_LIGHT);
+    text_center(120, 176, f, songs[song].name, C_LIGHT);
 }
 
 static void cards(uint32_t now)
