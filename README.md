@@ -58,7 +58,7 @@ FM1B_TOOLCHAIN=jieli ./build.sh
 python3 tools/preview.py
 ```
 
-From the simulator, choose **Install on FM-1**. In Chrome or Edge, connect the FM-1 with a USB data cable, allow MIDI access, select its port if asked, and choose **Install Playroom**. Keep the cable connected until the FM-1 restarts as `FM-1_721500`. The installer sends `app/build/playroom.fwsc`.
+From the simulator, choose **Install on FM-1**. In Chrome or Edge, connect the FM-1 with a USB data cable, allow MIDI access, select its port if asked, and choose **Install Playroom**. Keep the cable connected until the FM-1 restarts as `FM-1_721500`. The installer sends `app/build/playroom.fwsc`, or `prebuilt/playroom.fwsc` when there is no local device build. The prebuilt package is built from the same commit in a Linux environment and committed with each change, so a Mac without Docker can still install.
 
 You can also install that `.fwsc` file with [FM-Static](https://seajaysec.github.io/fm-static/). Back up other firmware's patches first. The [FM-1 Firmware Hub rescue guide](https://thefirmwarehub.com/kb/#the-usb-rescue) covers returning to stock.
 
