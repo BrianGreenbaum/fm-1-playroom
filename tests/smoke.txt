@@ -175,6 +175,15 @@ wait 3000
 tapkey 7 100
 wait 50
 expect voices 3
+# Chords at full velocity, run fast: loud, but nothing distorts.
+expect clean 1
+tapkey 7 127
+tapkey 11 127
+tapkey 14 127
+tapkey 19 127
+tapkey 23 127
+wait 1500
+expect clean 1
 wait 3000
 tap ARP
 expect chords 0

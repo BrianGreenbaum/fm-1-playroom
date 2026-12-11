@@ -516,6 +516,15 @@ int app_expect(const char *what, int *got)
             *got += voices[i].on;
     } else if (!strcmp(what, "notes")) *got = (int)note_serial;
     else if (!strcmp(what, "peak")) { *got = (int)(peak_seen * 100.0f); peak_seen = 0; }
+    else if (!strcmp(what, "clean")) { *got = peak_seen < .7f && inner_clips == 0; peak_seen = 0; inner_clips = 0; }
+    else if (!strcmp(what, "mix_min")) { *got = (int)(mix_min * 100.0f); mix_min = 1.0f; }
+    else if (!strcmp(what, "pk_toy")) { *got = (int)(peak_toy * 100.0f); peak_toy = 0; }
+    else if (!strcmp(what, "pk_echo")) { *got = (int)(peak_echo * 100.0f); peak_echo = 0; }
+    else if (!strcmp(what, "pk_room")) { *got = (int)(peak_room * 100.0f); peak_room = 0; }
+    else if (!strcmp(what, "pk_mix")) { *got = (int)(peak_mix * 100.0f); peak_mix = 0; }
+    else if (!strcmp(what, "pk_pre")) { *got = (int)(peak_pre * 100.0f); peak_pre = 0; }
+    else if (!strcmp(what, "lim_min")) { *got = (int)(lim_min * 100.0f); lim_min = 1.0f; }
+    else if (!strcmp(what, "inner_clips")) { *got = (int)inner_clips; inner_clips = 0; }
     else return 0;
     return 1;
 }
