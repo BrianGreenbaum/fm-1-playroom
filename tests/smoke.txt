@@ -252,6 +252,18 @@ turn SELECT 1
 wait 400
 shot song_7.png
 turn SELECT 1
+wait 400
+shot song_8.png
+turn SELECT 1
+wait 400
+shot song_9.png
+turn SELECT 1
+wait 400
+shot song_10.png
+turn SELECT 1
+wait 400
+shot song_11.png
+turn SELECT 1
 expect song 0
 tap REC
 expect teach_on 0

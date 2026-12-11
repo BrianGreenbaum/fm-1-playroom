@@ -21,7 +21,7 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 
 ## Songs: PLAY and play along
 
-Songs: Twinkle Twinkle, Mary's Lamb, Old MacDonald, Row Your Boat, Happy Birthday, London Bridge, Frère Jacques and Itsy Bitsy Spider. Every song works in every sound.
+Songs: Twinkle Twinkle, Mary's Lamb, Old MacDonald, Row Your Boat, Happy Birthday, London Bridge, Frère Jacques and Itsy Bitsy Spider, plus four Christmas songs: Jingle Bells, Deck the Halls, We Wish You a Merry Christmas (shown as MERRY CHRISTMAS) and Silent Night. All are public domain, and every song works in every sound.
 
 Turn **SELECT** to choose a song. A big card shows the song's picture (a star, a schoolhouse, a barn, a rowing boat, a cake, a bridge, a bell or a spider) and its name. The card hides itself about 3 seconds after you stop turning, or at once when you play a key or turn PRESETS or ALGORITHM, so you're always back to your sound.
 
@@ -37,7 +37,7 @@ or a note is playing it says the name softly on top, and the music dips a little
 
 The takes are in `sounds/voice/` (one recording per bank, with each name's start and end in `items.json`).
 `python3 tools/make_voice.py app/voice_gen.h [preview_dir]` cuts them into 4-bit IMA ADPCM clips at 8 kHz
-(52 names, about 186 KB of flash). The app image is about 547 KB of the 581 KB slot.
+(56 names, about 207 KB of flash). The app image is about 571 KB of the 581 KB slot, so flash is nearly full.
 
 ## Knobs and buttons
 
