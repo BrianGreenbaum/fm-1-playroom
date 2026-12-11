@@ -29,6 +29,16 @@ Press **PLAY** and Playroom plays the song in the sound you have chosen, lightin
 
 Press **REC** to play along. REC lights, the next key of the tune lights up, and the banner says which one (PRESS C). Press it to move on: the banner flashes yellow for each right note. Finishing the whole song throws a party. Press REC again to stop playing along.
 
+## Spoken names
+
+A friendly voice (ElevenLabs, voice "Vexa") says the sound you pick with PRESET or ALGORITHM, and the song you pick
+with SELECT. When nothing is sounding it speaks up, and the sound's preview waits until the name is said. When a song
+or a note is playing it says the name softly on top, and the music dips a little without stopping.
+
+The takes are in `sounds/voice/` (one recording per bank, with each name's start and end in `items.json`).
+`python3 tools/make_voice.py app/voice_gen.h [preview_dir]` cuts them into 4-bit IMA ADPCM clips at 8 kHz
+(52 names, about 186 KB of flash). The app image is about 547 KB of the 581 KB slot.
+
 ## Knobs and buttons
 
 | Control | What it does |

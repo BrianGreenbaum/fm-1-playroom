@@ -15,7 +15,6 @@ static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COU
 
 #define NAP_MS 60000u
 #define DEEP_NAP_MS 120000u          /* two minutes into a nap: lowest backlight, every light off */
-#define PREVIEW_OWNER 201
 #define MASH_COUNT 6
 #define MASH_WINDOW_MS 800u
 #define PARTY_MS 2600u
@@ -138,10 +137,22 @@ static void preview_item(void)
         plat_unlock(lock);
         return;
     }
-    sound_note_off(PREVIEW_OWNER);
-    sound_note_on(PREVIEW_OWNER, kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 60 : 65 + 12 * octave, .8f, 1);
-    sound_note_off(PREVIEW_OWNER);   /* a short preview: held for the minimum note length, then released */
+    sound_preview(kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 60 : 65 + 12 * octave);
     plat_unlock(lock);
+}
+
+/* the friendly voice says the picked sound (or song) */
+static void say_name(int clip)
+{
+    uint32_t lock = plat_lock();
+    sound_say(clip);
+    plat_unlock(lock);
+}
+
+static int item_clip(void)
+{
+    static const uint8_t first[BANK_COUNT] = {VOICE_ANIMALS, VOICE_INSTRUMENTS, VOICE_DRUMS, VOICE_VEHICLES};
+    return first[bank] + items[bank];
 }
 
 static void key_down(unsigned key, unsigned velocity, uint32_t now)
@@ -350,6 +361,7 @@ static void panel_input(void)
         song_card_at = 0;
         show_card(bank_names[bank], CARD_BANK, now);
         app_say(bank_names[bank], item_name());
+        say_name(item_clip());
         character_changed(now);
     }
     if (algo) {
@@ -358,6 +370,7 @@ static void panel_input(void)
         song_card_at = 0;
         show_card(item_name(), CARD_ITEM, now);
         app_say(item_name(), NULL);
+        say_name(item_clip());
         character_changed(now);
         preview_item();
     }
@@ -368,6 +381,7 @@ static void panel_input(void)
         teach_pos = 0;
         frame_pending = 1;
         app_say(songs[song].name, NULL);
+        say_name(VOICE_SONGS + song);
         uint32_t lock = plat_lock();
         int playing = song_playing;
         plat_unlock(lock);
@@ -516,6 +530,8 @@ int app_expect(const char *what, int *got)
             *got += voices[i].on;
     } else if (!strcmp(what, "notes")) *got = (int)note_serial;
     else if (!strcmp(what, "peak")) { *got = (int)(peak_seen * 100.0f); peak_seen = 0; }
+    else if (!strcmp(what, "saying")) *got = say_clip;
+    else if (!strcmp(what, "say_soft")) *got = say_soft;
     else if (!strncmp(what, "cost", 4)) {   /* ns per voice per sample: cost0 animal, cost1 instrument, cost2 drum, cost3 vehicle */
         unsigned k = (unsigned)(what[4] - '0') & 3u;
         *got = cost_frames[k] ? (int)(cost_ticks[k] * 1000u / 24u / cost_frames[k]) : 0;

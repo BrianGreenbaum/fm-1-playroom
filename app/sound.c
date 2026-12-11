@@ -22,6 +22,7 @@ enum { TOY_NONE, TOY_BOING, TOY_SPARKLE, TOY_SIREN, TOY_WHOOSH, TOY_PARTY, TOY_P
        TOY_SLIDE_UP, TOY_SLIDE_DOWN, TOY_DRUMROLL, TOY_TADA, TOY_YAWN, TOY_SNORE, TOY_WAKE, TOY_STAR, TOY_KINDS };
 
 #include "samples_gen.h"
+#include "voice_gen.h"
 
 typedef struct {
     uint8_t on, gate, kind, idx, choke, slot, cut, held_off;
@@ -1009,6 +1010,109 @@ static void sound_midi(void)
         (void)pkt;   /* MIDI in is ignored: the toy plays from its own panel */
 }
 
+/* ---- spoken names: a friendly voice says the sound or song you pick (ElevenLabs takes, tools/make_voice.py).
+   When nothing is sounding it speaks up and the sound's preview waits for it; when something is playing it
+   says it softly over the top, the music dipping only a little and never stopping. */
+#define PREVIEW_OWNER 201
+static const int16_t ima_steps[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
+    107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+    876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
+    5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+    27086, 29794, 32767};
+static const int8_t ima_index[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
+static volatile int say_clip = -1, say_soft;
+static uint32_t say_pos;
+static int say_pred, say_step;
+static float say_frac, say_prev, say_cur, say_lp, say_gain, say_duck = 1.0f;
+static int then_kind = -1, then_idx, then_note;   /* a preview waiting for the name to finish */
+
+/* is anything sounding apart from a preview? (a song, a held key, a ringing tail) */
+static int sound_busy(void)
+{
+    if (song_playing)
+        return 1;
+    for (unsigned i = 0; i < VOICE_COUNT; ++i)
+        if (voices[i].on && voices[i].owner != PREVIEW_OWNER)
+            return 1;
+    return 0;
+}
+
+static void sound_say(int clip)
+{
+    if (clip < 0 || clip >= VOICE_CLIPS)
+        return;
+    say_soft = sound_busy();
+    say_gain = say_soft ? .20f : .42f;
+    say_pos = 0;
+    say_pred = say_step = 0;
+    say_frac = say_prev = say_cur = 0;
+    then_kind = -1;
+    say_clip = clip;
+}
+
+/* play a sound's preview now, or right after the name when the name is spoken out loud */
+static void sound_preview(int kind, int idx, int note)
+{
+    sound_note_off(PREVIEW_OWNER);
+    if (say_clip >= 0 && !say_soft) {
+        then_kind = kind;
+        then_idx = idx;
+        then_note = note;
+        return;
+    }
+    then_kind = -1;
+    sound_note_on(PREVIEW_OWNER, kind, idx, note, .8f, 1);
+    sound_note_off(PREVIEW_OWNER);   /* a short preview: held for the minimum note length, then released */
+}
+
+static float say_decode(void)
+{
+    const uint32_t *c = voice_clips[say_clip];
+    uint8_t b = voice_data[c[0] + (say_pos >> 1)];
+    int code = say_pos & 1u ? b >> 4 : b & 15;
+    int step = ima_steps[say_step], delta = step >> 3;
+    if (code & 4) delta += step;
+    if (code & 2) delta += step >> 1;
+    if (code & 1) delta += step >> 2;
+    say_pred += code & 8 ? -delta : delta;
+    say_pred = say_pred > 32767 ? 32767 : say_pred < -32768 ? -32768 : say_pred;
+    say_step += ima_index[code & 7];
+    say_step = say_step < 0 ? 0 : say_step > 88 ? 88 : say_step;
+    ++say_pos;
+    return (float)say_pred * (1.0f / 32768.0f);
+}
+
+/* the next output sample of the spoken name (0 when quiet) */
+static float say_sample(void)
+{
+    say_duck += ((say_clip >= 0 && say_soft ? .72f : 1.0f) - say_duck) * .0004f;
+    if (say_clip < 0)
+        return 0;
+    say_frac += (float)VOICE_RATE * INV_RATE;
+    while (say_frac >= 1.0f) {
+        say_frac -= 1.0f;
+        say_prev = say_cur;
+        if (say_pos < voice_clips[say_clip][1]) {
+            say_cur = say_decode();
+        } else if (say_cur != 0 || say_prev != 0) {
+            say_cur = 0;
+        } else {
+            say_clip = -1;
+            say_lp = 0;
+            if (then_kind >= 0) {
+                int k = then_kind;
+                then_kind = -1;
+                sound_note_on(PREVIEW_OWNER, k, then_idx, then_note, .8f, 1);
+                sound_note_off(PREVIEW_OWNER);
+            }
+            return 0;
+        }
+    }
+    say_lp += .42f * (say_prev + (say_cur - say_prev) * say_frac - say_lp);   /* smooths the 8 kHz steps */
+    return say_lp * say_gain;
+}
+
 #ifdef PLAT_HOST
 static uint64_t cost_ticks[4], cost_frames[4];
 static uint32_t render_ns_max;
@@ -1218,6 +1322,7 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
                 y += c * .018f * wx[WX_NIGHT] * amb_env;
             }
         }
+        y = y * say_duck + say_sample();
         /* a gentle limiter: when many voices stack (friends, chords) the level is turned down smoothly
            instead of pushing the soft clipper into distortion. Instant attack, ~0.2 s release. */
         {
