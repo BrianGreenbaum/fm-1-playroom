@@ -516,6 +516,12 @@ int app_expect(const char *what, int *got)
             *got += voices[i].on;
     } else if (!strcmp(what, "notes")) *got = (int)note_serial;
     else if (!strcmp(what, "peak")) { *got = (int)(peak_seen * 100.0f); peak_seen = 0; }
+    else if (!strncmp(what, "cost", 4)) {   /* ns per voice per sample: cost0 animal, cost1 instrument, cost2 drum, cost3 vehicle */
+        unsigned k = (unsigned)(what[4] - '0') & 3u;
+        *got = cost_frames[k] ? (int)(cost_ticks[k] * 1000u / 24u / cost_frames[k]) : 0;
+        cost_ticks[k] = cost_frames[k] = 0;
+    }
+    else if (!strcmp(what, "render_ns")) { *got = (int)render_ns_max; render_ns_max = 0; }
     else if (!strcmp(what, "clean")) { *got = peak_seen < .7f && inner_clips == 0; peak_seen = 0; inner_clips = 0; }
     else if (!strcmp(what, "mix_min")) { *got = (int)(mix_min * 100.0f); mix_min = 1.0f; }
     else if (!strcmp(what, "pk_toy")) { *got = (int)(peak_toy * 100.0f); peak_toy = 0; }

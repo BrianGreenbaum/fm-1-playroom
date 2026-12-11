@@ -33,6 +33,8 @@ typedef struct {
     const int8_t *smp;
     uint32_t len;
     float pos, rate, decay;
+    float env[4], mul[4];   /* drums: tone, sweep, noise, metal envelopes, each multiplied down every sample */
+    float bp, ph3;          /* drums: the noise filter's band state, the extra metal oscillators */
     uint16_t ks_len, ks_pos;
     uint32_t serial;
 } Voice;
@@ -266,7 +268,7 @@ static float note_detune;   /* semitones added to the next sound_note_on, for fr
    Re-measure with tools/level_audit.py after changing a sound. */
 static const float trim_animal[ANIMAL_COUNT] = {0.70f, 0.70f, 0.68f, 0.68f, 0.68f, 0.70f, 0.70f, 0.70f, 0.70f, 0.70f, 0.71f, 0.68f, 0.68f, 0.68f, 0.70f, 0.68f};
 static const float trim_inst[INST_COUNT] = {0.94f, 1.30f, 0.23f, 1.15f, 0.71f, 0.97f, 1.30f, 0.83f, 0.83f, 0.83f, 1.30f, 1.30f};
-static const float trim_kit[KIT_COUNT] = {0.64f, 0.68f, 0.79f, 0.73f, 0.56f, 0.60f, 0.91f, 0.64f};
+static const float trim_kit[KIT_COUNT] = {0.78f, 0.82f, 1.17f, 0.87f, 0.66f, 0.72f, 0.91f, 0.70f};   /* drums peak a little hotter (0.37): short hits, the limiter has room */
 static const float trim_vehicle[VEH_COUNT] = {0.86f, 0.70f, 1.30f, 0.70f, 0.59f, 0.97f, 0.68f, 0.86f};
 static float level_trim(int kind, int idx)
 {
@@ -315,6 +317,20 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
         v->slot = (uint8_t)slot;
         v->aux = fm_exp2f((spread + semis) * (1.0f / 12.0f));
         const Drum *d = &kits[idx][slot];
+        if (idx != KIT_STEEL) {
+            /* envelopes run as multipliers (no exp per sample), and the voice ends as soon as every part is
+               inaudible instead of after a fixed 3 s: drums were the busiest, longest-living voices */
+            const float rate[4] = {d->tone_decay, fm_fabsf(d->sweep), d->noise_decay, d->metal_decay};
+            float life = .05f;
+            for (int i = 0; i < 4; ++i) {
+                v->env[i] = 1.0f;
+                v->mul[i] = fm_expf(-rate[i] * INV_RATE);
+            }
+            if (d->tone > 0) life = fm_maxf(life, 6.9f / d->tone_decay);
+            if (d->noise > 0) life = fm_maxf(life, 6.9f / d->noise_decay + (float)d->claps * .03f);
+            if (d->metal > 0) life = fm_maxf(life, 6.9f / d->metal_decay);
+            v->decay = fm_minf(life, 2.5f);
+        }
         if (idx != KIT_STEEL && d->animal >= 0) {
             v->smp = animal_samples[d->animal];
             v->len = animal_lengths[d->animal];
@@ -354,8 +370,12 @@ static int friend_owner(int f, int slot) { return FRIEND_OWNER + 32 * f + slot; 
 /* With friends on, everyone plays a little softer so the choir is fuller, not louder. */
 static float friends_norm(void) { return 1.0f / (1.0f + .22f * (float)knob_friends); }
 
+static volatile uint32_t cpu_load;   /* the audio render's load, % of its budget (device; ~0 elsewhere) */
+
 static void sound_friends_on(int slot, int kind, int idx, int note, float velocity)
 {
+    if (cpu_load > 70u)
+        return;                       /* the FM-1 is busy: friends sit this note out rather than overload it */
     static const float detune[5] = {0, .11f, -.13f, .21f, -.24f};   /* semitones: about 11 to 24 cents */
     static const float lag_s[5] = {0, .018f, .031f, .045f, .058f};
     for (int f = 1; f <= (int)knob_friends && f <= 4; ++f) {
@@ -722,44 +742,60 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
             const Drum *d = &kits[v->idx][v->slot];
             float k = v->aux;
             if (d->tone > 0) {
-                float f = (d->f1 + (d->f0 - d->f1) * fm_expf(-t * fm_fabsf(d->sweep))) * k;
-                out += sine_step(&v->ph[0], f * INV_RATE) * fm_expf(-t * d->tone_decay) * d->tone;
+                /* a pitch-swept sine, gently rounded (warmer, punchier) */
+                float f = (d->f1 + (d->f0 - d->f1) * v->env[1]) * k;
+                float sn = sine_step(&v->ph[0], f * INV_RATE) * 1.4f;
+                sn = sn / (1.0f + fm_fabsf(sn) * .4f);
+                out += sn * v->env[0] * d->tone;
+                v->env[0] *= v->mul[0];
+                v->env[1] *= v->mul[1];
+                if (d->f0 < 220.0f && t < .006f)
+                    out += frand() * (1.0f - t * (1.0f / .006f)) * .25f * d->tone;   /* the beater's click */
             }
             if (d->noise > 0) {
-                float n = frand(), env;
+                /* noise through a state-variable filter: low-pass for thuds, band-pass for snares and shakers */
+                float n = frand(), env = v->env[2];
                 if (d->claps) {
                     float gap = d->claps > 3 ? .028f : .011f;
                     float last = (float)(d->claps - 1u) * gap;
-                    float local = t < last ? t - gap * fm_floorf(t / gap) : t - last;
-                    env = fm_expf(-local * (t < last ? 140.0f : d->noise_decay));
+                    if (t < last) env = fm_expf(-(t - gap * fm_floorf(t / gap)) * 140.0f);
+                    else env = fm_expf(-(t - last) * d->noise_decay);
                 } else {
-                    env = fm_expf(-t * d->noise_decay);
+                    v->env[2] *= v->mul[2];
                 }
-                v->lp += d->noise_cut * (n - v->lp);
-                float shaped = d->noise_high ? n - v->lp : v->lp;
+                float F = d->noise_cut * .9f;
+                if (F > 1.0f) F = 1.0f;
+                float hp = n - v->lp - .9f * v->bp;
+                v->bp += F * hp;
+                v->lp += F * v->bp;
+                float shaped = d->noise_high ? hp * .3f + v->bp * .85f : v->lp;
                 out += shaped * env * d->noise;
             }
             if (d->metal > 0) {
+                /* four detuned square waves, high-passed: a cymbal or cowbell's clang */
                 float f = d->metal_f * k * INV_RATE;
                 v->ph[1] += f;
                 v->ph[2] += f * 1.483f;
-                if (v->ph[1] >= 1.0f)
-                    v->ph[1] -= 1.0f;
-                if (v->ph[2] >= 1.0f)
-                    v->ph[2] -= 1.0f;
-                float sq = (v->ph[1] < .5f ? 1.0f : -1.0f) + (v->ph[2] < .5f ? 1.0f : -1.0f);
+                v->ph3 += f * 1.932f;
+                if (v->ph[1] >= 1.0f) v->ph[1] -= 1.0f;
+                if (v->ph[2] >= 1.0f) v->ph[2] -= 1.0f;
+                if (v->ph3 >= 1.0f) v->ph3 -= 1.0f;
+                float sq = (v->ph[1] < .5f ? 1.0f : -1.0f) + (v->ph[2] < .5f ? 1.0f : -1.0f) + (v->ph3 < .5f ? .45f : -.45f);
                 v->lp2 += .35f * (sq - v->lp2);
-                out += (sq - v->lp2) * .35f * fm_expf(-t * d->metal_decay) * d->metal;
+                out += (sq - v->lp2) * .3f * v->env[3] * d->metal;
+                v->env[3] *= v->mul[3];
             }
             if (d->animal >= 0 && v->smp) {
-                out += sample_read(v->smp, v->len, v->pos) * fm_expf(-t * d->sample_decay) * 1.1f;
+                out += sample_read(v->smp, v->len, v->pos) * fm_expf(-t * d->sample_decay) * 1.1f;   /* rare: animal drums */
                 v->pos += v->rate;
                 if ((uint32_t)v->pos + 1u >= v->len)
                     v->on = 0;
             }
-            if (t > 3.0f)
+            if (t > v->decay && !(d->animal >= 0 && v->smp))
                 v->on = 0;
         }
+        if (v->cut && v->kind != SRC_ANIMAL)
+            rel *= .9945f;                  /* stolen or shed: about 30 ms to silence */
         block_mix[n] += out * vel * rel;
         t += INV_RATE;
         if (rel < .0005f)
@@ -974,6 +1010,8 @@ static void sound_midi(void)
 }
 
 #ifdef PLAT_HOST
+static uint64_t cost_ticks[4], cost_frames[4];
+static uint32_t render_ns_max;
 /* measuring only: how hot each stage of the mix runs (read with expect, which resets them) */
 static float mix_min = 1.0f, peak_toy, peak_echo, peak_room, peak_seen, peak_mix, peak_pre, lim_min = 1.0f;
 static unsigned inner_clips;
@@ -989,6 +1027,38 @@ static unsigned inner_clips;
 static float lim_env, mix_env;
 void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 {
+    /* CPU guard: if the last renders ran hot, fade out the least important voice (one let go, or a friend's,
+       or the oldest) so the audio never runs late, which on the FM-1 sounds like a stuck buzz */
+    cpu_load = plat_cpu_pct();
+    /* no denormals: decaying state is snapped to zero once it is far below hearing, because tiny
+       floats can be very slow on an embedded FPU and would eat the render's budget in silence */
+    if (fm_fabsf(mix_env) < 1e-5f) mix_env = 0;
+    if (fm_fabsf(lim_env) < 1e-5f) lim_env = 0;
+    if (fm_fabsf(warm_lp_l) < 1e-9f) warm_lp_l = 0;
+    if (fm_fabsf(echo_in) < 1e-9f) echo_in = 0;
+    if (fm_fabsf(wah_lp) < 1e-9f) wah_lp = 0;
+    if (fm_fabsf(wah_bp) < 1e-9f) wah_bp = 0;
+    for (unsigned c = 0; c < 3; ++c)
+        if (fm_fabsf(room_lp[c]) < 1e-9f) room_lp[c] = 0;
+#ifdef PLAT_HOST
+    uint32_t render_t0 = plat_ticks24();
+#endif
+    if (cpu_load > 85u) {
+        Voice *shed = NULL;
+        unsigned best = 0;
+        for (unsigned i = 0; i < VOICE_COUNT; ++i) {
+            Voice *v = &voices[i];
+            if (!v->on || v->cut)
+                continue;
+            unsigned rank = 1u + (!v->gate ? 4u : 0) + (v->owner >= FRIEND_OWNER && v->owner < 500 ? 2u : 0);
+            if (!shed || rank > best || (rank == best && v->serial < shed->serial)) {
+                shed = v;
+                best = rank;
+            }
+        }
+        if (shed)
+            shed->cut = 1;
+    }
     sound_midi();
     song_tick(frames);
     vib_phase += (float)frames * INV_RATE * 5.0f;
@@ -1016,8 +1086,17 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 
     memset(block_mix, 0, frames * sizeof block_mix[0]);
     for (unsigned i = 0; i < VOICE_COUNT; ++i)
-        if (voices[i].on)
+        if (voices[i].on) {
+#ifdef PLAT_HOST
+            uint32_t t0 = plat_ticks24();
+            unsigned k = voices[i].kind == SRC_DRUM && voices[i].idx != KIT_STEEL ? 2u : voices[i].kind;
             render_voice(&voices[i], i, vib, frames);
+            cost_ticks[k] += plat_ticks24() - t0;
+            cost_frames[k] += frames;
+#else
+            render_voice(&voices[i], i, vib, frames);
+#endif
+        }
 
     for (unsigned n = 0; n < frames; ++n) {
         float x = block_mix[n] * .42f;
@@ -1160,4 +1239,10 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
         stereo[2 * n] = (int32_t)out;
         stereo[2 * n + 1] = (int32_t)out;
     }
+#ifdef PLAT_HOST
+    {
+        uint32_t ns = (plat_ticks24() - render_t0) * 1000u / 24u / (frames ? frames : 1u);   /* per output sample */
+        if (ns > render_ns_max) render_ns_max = ns;
+    }
+#endif
 }
