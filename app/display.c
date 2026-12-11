@@ -627,23 +627,87 @@ static void stage_vehicles(uint32_t now, float t)
 {
     set_daylight(knob_night);
     sky(now, 0);
-    ground(0);
     Xf screen = xf(0, 0, 1, 1, 0);
-    paper_still = 1;
     int idx = items[BANK_VEHICLES];
-    rounded(&screen, -4, 194, 248, 26, 0, idx == VEH_BOAT ? C_BLUE : C_DGREY, 0);   /* a road, or water for the boat */
     float a = age_s(hit_at, now), any = a < 1.2f ? 1.0f - a / 1.2f : 0;
     if (panel_keys) any = 1.0f;
-    float road = wrapf((float)now * (.02f + .2f * any), 48.0f);
-    paper_still = 0;
-    for (int i = -1; i < 6; ++i)
-        rounded(&screen, (float)i * 48.0f + road, 205, 24, 4, 2, idx == VEH_BOAT ? C_LIGHT : C_YELLOW, 0);
+    float scroll = wrapf((float)now * (.02f + .2f * any), 48.0f);   /* the ground slides by faster while it plays */
+    /* each vehicle gets its own ground */
+    switch (idx) {
+    case VEH_BOAT: {                       /* water all the way down, with waves rolling by */
+        paper_still = 1;
+        rounded(&screen, -4, 188, 248, 60, 0, C_BLUE, 0);
+        paper_still = 0;
+        for (int i = -1; i < 7; ++i)
+            circle(&screen, (float)i * 40.0f + scroll * (40.0f / 48.0f), 189, 11, C_BLUE, 0);   /* scalloped crest */
+        for (int row = 0; row < 3; ++row)
+            for (int i = -1; i < 6; ++i)
+                rounded(&screen, (float)i * 48.0f + wrapf(scroll * (1.0f + .4f * (float)row) + (float)row * 17.0f, 48.0f),
+                        204.0f + (float)row * 13.0f, 20, 3, 2, C_LIGHT, 0);
+        break;
+    }
+    case VEH_TRAIN: {                      /* tracks: a gravel bed, sleepers and a shiny rail */
+        ground(0);
+        paper_still = 1;
+        rounded(&screen, -4, 196, 248, 18, 0, C_GREY, 0);
+        paper_still = 0;
+        for (int i = -1; i < 11; ++i)
+            rounded(&screen, (float)i * 24.0f + wrapf(scroll, 24.0f), 199, 14, 9, 1, C_BROWN, 0);
+        stroke(&screen, -4, 197, 244, 197, 4, C_DGREY);
+        stroke(&screen, -4, 196, 244, 196, 1.5f, C_LIGHT);
+        break;
+    }
+    case VEH_PLANE: {                      /* high in the sky: clouds drift past below, the hills far away */
+        paper_still = 1;
+        float hills[] = {-4, 226, 50, 218, 110, 222, 170, 214, 244, 222, 244, 244, -4, 244};
+        poly(&screen, hills, 7, C_GR, 0);
+        paper_still = 0;
+        for (int i = -1; i < 4; ++i) {
+            float x = (float)i * 96.0f + wrapf(scroll * 2.0f, 96.0f), y = 206.0f + (float)(i & 1) * 8.0f;
+            ellipse(&screen, x, y, 26, 10, C_LIGHT, 0);
+            ellipse(&screen, x + 16, y - 7, 15, 10, C_LIGHT, 0);
+        }
+        break;
+    }
+    case VEH_ROCKET: {                     /* a launch pad on the grass, with a little tower */
+        ground(0);
+        paper_still = 1;
+        rounded(&screen, 70, 192, 100, 10, 3, C_DGREY, 1);
+        rounded(&screen, 84, 200, 8, 14, 1, C_DGREY, 0);
+        rounded(&screen, 148, 200, 8, 14, 1, C_DGREY, 0);
+        rounded(&screen, 188, 96, 10, 98, 2, C_RED, 1);
+        for (int i = 0; i < 4; ++i)
+            stroke(&screen, 188, 106.0f + (float)i * 24.0f, 198, 118.0f + (float)i * 24.0f, 2, C_LIGHT);
+        stroke(&screen, 188, 130, 160, 130, 3, C_RED);
+        paper_still = 0;
+        break;
+    }
+    case VEH_TRACTOR: {                    /* a farm field: brown furrows */
+        ground(0);
+        paper_still = 1;
+        rounded(&screen, -4, 196, 248, 52, 0, C_BROWN, 0);
+        paper_still = 0;
+        for (int row = 0; row < 3; ++row)
+            for (int i = -1; i < 6; ++i)
+                rounded(&screen, (float)i * 48.0f + wrapf(scroll + (float)row * 16.0f, 48.0f), 203.0f + (float)row * 12.0f, 34, 4, 2, C_SH, 0);
+        break;
+    }
+    default: {                             /* car, fire truck and bike: a road with dashes */
+        ground(0);
+        paper_still = 1;
+        rounded(&screen, -4, 194, 248, 26, 0, C_DGREY, 0);
+        paper_still = 0;
+        for (int i = -1; i < 6; ++i)
+            rounded(&screen, (float)i * 48.0f + scroll, 205, 24, 4, 2, C_YELLOW, 0);
+        break;
+    }
+    }
     Motion m = motion(now, t);
     Pose p = pose_now(now, t, &m);
     float s = m.scale * .82f, lift = m.lift;
     if (idx == VEH_ROCKET) lift += any * 40.0f;                 /* the rocket rises on its flame */
     if (idx == VEH_PLANE) lift += 60.0f;                        /* the plane flies */
-    float base = idx == VEH_BOAT ? 196.0f : 194.0f;
+    float base = idx == VEH_BOAT ? 205.0f : idx == VEH_ROCKET ? 192.0f : idx == VEH_TRAIN ? 195.0f : 194.0f;
     if (knob_silly > 25 && any > .05f) {         /* silly: a rainbow trail behind it */
         static const uint8_t bow[5] = {C_RED, C_ORANGE, C_YELLOW, C_GREEN, C_BLUE};
         float y0 = base - 50.0f * s - lift - 20.0f * s;
