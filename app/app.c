@@ -1,0 +1,424 @@
+/* Playroom: a toy firmware for the M-VAVE FM-1.
+   PRESET picks a bank (Animals, Instruments, Drums, Songs), ALGORITHM picks who plays,
+   SELECT picks a song, PLAY sings it, K1-K4 are Size, Silly, Day/Night and Echo.
+   Every other button is a toy sound. Nothing is ever saved. */
+#include <stddef.h>
+#include "fastmath.h"
+
+#include "songs.c"
+#include "sound.c"
+
+enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_SONGS, BANK_COUNT };
+static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "SONGS"};
+static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, 8};
+
+/* The Songs bank's singers. */
+static const uint8_t singer_kind[8] = {SRC_INST, SRC_INST, SRC_INST, SRC_INST, SRC_ANIMAL, SRC_ANIMAL, SRC_ANIMAL, SRC_ANIMAL};
+static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST_FLUTE, AN_COW, AN_DUCK, AN_SHEEP, AN_CAT};
+
+#define NAP_MS 60000u
+#define PREVIEW_OWNER 201
+#define MASH_COUNT 6
+#define MASH_WINDOW_MS 800u
+#define PARTY_MS 2600u
+
+static uint8_t bank, items[BANK_COUNT], song;
+static unsigned teach_pos;
+static uint32_t panel_buttons, panel_keys;
+static uint32_t last_input, wake_at, party_at, nap_at, snore_at;
+static uint32_t mash_times[MASH_COUNT];
+static unsigned mash_cursor;
+static int sleeping, was_playing;
+static uint32_t fx_at[TOY_KINDS];
+static uint32_t previous_lights = UINT32_MAX, previous_keys = UINT32_MAX, previous_mid = UINT32_MAX, previous_dim = UINT32_MAX;
+
+static int wrap(int value, int step, int count) { return ((value + step) % count + count) % count; }
+
+static void current_source(int *kind, int *idx)
+{
+    int item = items[bank];
+    switch (bank) {
+    case BANK_ANIMALS: *kind = SRC_ANIMAL; *idx = item; break;
+    case BANK_INSTRUMENTS: *kind = SRC_INST; *idx = item; break;
+    case BANK_DRUMS: *kind = SRC_DRUM; *idx = item; break;
+    default: *kind = singer_kind[item]; *idx = singer_idx[item]; break;
+    }
+}
+
+#include "display.c"
+
+static const char *item_name(void)
+{
+    int kind, idx;
+    current_source(&kind, &idx);
+    return kind == SRC_ANIMAL ? animal_names[idx] : kind == SRC_INST ? instrument_names[idx] : kit_names[idx];
+}
+
+
+void app_init(void)
+{
+    bank = BANK_ANIMALS;
+    memset(items, 0, sizeof items);
+    song = 0;
+    teach_pos = 0;
+    knob_size = 50;
+    knob_silly = 0;
+    knob_night = 20;
+    knob_echo = 0;
+    panel_buttons = panel_keys = 0;
+    sleeping = was_playing = 0;
+    mash_cursor = 0;
+    memset(mash_times, 0, sizeof mash_times);
+    memset(fx_at, 0, sizeof fx_at);
+    party_at = wake_at = nap_at = snore_at = 0;
+    sound_reset();
+}
+
+void app_say(const char *a, const char *b)
+{
+    ann_say(a, b, 0);
+}
+
+static void toy_visual(int kind, uint32_t now)
+{
+    fx_at[kind] = now ? now : 1u;
+    frame_pending = 1;
+}
+
+static void wake_up(uint32_t now)
+{
+    last_input = now;
+    if (!sleeping)
+        return;
+    sleeping = 0;
+    wake_at = now;
+    plat_backlight(PLAT_BACKLIGHT_FULL);
+    uint32_t lock = plat_lock();
+    toy_start(TOY_WAKE);
+    plat_unlock(lock);
+    frame_pending = 1;
+}
+
+static void fall_asleep(uint32_t now)
+{
+    sleeping = 1;
+    nap_at = snore_at = now;
+    plat_backlight(8);
+    uint32_t lock = plat_lock();
+    if (song_playing)
+        song_stop();
+    toy_start(TOY_YAWN);
+    plat_unlock(lock);
+    frame_pending = 1;
+}
+
+static void start_party(uint32_t now)
+{
+    party_at = now ? now : 1u;
+    uint32_t lock = plat_lock();
+    toy_start(TOY_PARTY);
+    plat_unlock(lock);
+    frame_pending = 1;
+}
+
+static void preview_item(void)
+{
+    int kind, idx;
+    current_source(&kind, &idx);
+    uint32_t lock = plat_lock();
+    sound_note_off(PREVIEW_OWNER);
+    sound_note_on(PREVIEW_OWNER, kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 53 : 65, .8f, 1);
+    plat_unlock(lock);
+}
+
+static void key_down(unsigned key, unsigned velocity, uint32_t now)
+{
+    int kind, idx, note = 53 + (int)key;
+    current_source(&kind, &idx);
+    float v = .45f + .55f * (float)velocity / 127.0f;
+    uint32_t lock = plat_lock();
+    sound_note_on((int)key, kind, idx, note, v, 0);
+    int playing = song_playing;
+    plat_unlock(lock);
+    hit_key(key, now);
+    if (bank == BANK_SONGS && !playing) {
+        const Song *s = &songs[song];
+        if (note == song_note(s, teach_pos)) {
+            ++teach_pos;
+            teach_ok_at = now;
+            if (teach_pos >= s->count) {
+                teach_pos = 0;
+                start_party(now);
+                lock = plat_lock();
+                toy_start(TOY_TADA);
+                plat_unlock(lock);
+            }
+        }
+    }
+    mash_times[mash_cursor++ % MASH_COUNT] = now ? now : 1u;
+    unsigned recent = 0;
+    for (unsigned i = 0; i < MASH_COUNT; ++i)
+        recent += mash_times[i] && now - mash_times[i] < MASH_WINDOW_MS;
+    if (recent >= MASH_COUNT && now - party_at > PARTY_MS) {
+        start_party(now);
+        memset(mash_times, 0, sizeof mash_times);
+    }
+}
+
+static void press_toy(unsigned button, uint32_t now)
+{
+    static const uint8_t toy_of[NB] = {
+        [B_FX] = TOY_BOING, [B_SEL] = TOY_POP, [B_ENV] = TOY_WHOOSH, [B_LFO] = TOY_SIREN, [B_EDIT] = TOY_HONK,
+        [B_GLO] = TOY_PARTY, [B_HOME] = TOY_YAWN, [B_SAVE] = TOY_TADA, [B_ARP] = TOY_SPARKLE, [B_SEQ] = TOY_DRUMROLL,
+        [B_REC] = TOY_ZAP, [B_OCTDN] = TOY_SLIDE_DOWN, [B_OCTUP] = TOY_SLIDE_UP,
+    };
+    int kind = toy_of[button];
+    if (button == B_HOME) {
+        if (!sleeping)
+            fall_asleep(now);
+        return;
+    }
+    wake_up(now);
+    if (kind == TOY_PARTY) {
+        start_party(now);
+        return;
+    }
+    uint32_t lock = plat_lock();
+    toy_start(kind);
+    plat_unlock(lock);
+    toy_visual(kind, now);
+}
+
+static void toggle_song(uint32_t now)
+{
+    int kind, idx;
+    current_source(&kind, &idx);
+    uint32_t lock = plat_lock();
+    if (song_playing)
+        song_stop();
+    else
+        song_start(kind, idx);
+    int playing = song_playing;
+    plat_unlock(lock);
+    if (playing) {
+        teach_pos = 0;
+        show_card(songs[song].name, CARD_SONG, now);
+        app_say(songs[song].name, NULL);
+    }
+    frame_pending = 1;
+}
+
+static void turn_knob(volatile uint8_t *value, int steps, const char *label, uint32_t now)
+{
+    *value = (uint8_t)clamp((int)*value + steps * 4, 0, 100);
+    show_meter(label, *value, now);
+}
+
+static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
+{
+    uint32_t all_keys = (1u << NKEYS) - 1u;
+    uint32_t lit = keys, mid = 0, dim = all_keys;
+    int glow = 1;
+    uint32_t lock = plat_lock();
+    int playing = song_playing;
+    unsigned pos = song_pos, index = song_index;
+    plat_unlock(lock);
+    if (sleeping) {
+        unsigned at = (now / 160u) % (2u * NKEYS - 2u);
+        unsigned k = at < NKEYS ? at : 2u * NKEYS - 2u - at;
+        mid = 1u << k;
+        dim = 0;
+    } else if (now - party_at < PARTY_MS) {
+        uint32_t seed = (now / 80u) * 2654435761u;
+        for (unsigned i = 0; i < NKEYS; ++i) {
+            seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+            if (seed & 1u) lit |= 1u << i;
+        }
+    } else if (playing) {
+        const Song *s = &songs[index];
+        int now_key = song_note(s, pos) - 53, next_key = song_note(s, pos + 1u) - 53;
+        if (now_key >= 0 && now_key < NKEYS) lit |= 1u << now_key;
+        if (next_key >= 0 && next_key < NKEYS && next_key != now_key) mid |= 1u << next_key;
+    } else if (bank == BANK_SONGS) {
+        int target = song_note(&songs[song], teach_pos) - 53;
+        if (target >= 0 && target < NKEYS) {
+            if ((now / 300u) & 1u) lit |= 1u << target;
+            else mid |= 1u << target;
+        }
+        dim = 0;
+        glow = 0;
+    } else if (bank == BANK_DRUMS && items[BANK_DRUMS] != KIT_STEEL) {
+        for (unsigned slot = 0; slot < 5; ++slot)
+            mid |= 1u << (slot * NKEYS / 5u);
+    }
+    uint32_t toys_lit = buttons & ~(1u << B_PLAY);
+    uint32_t button_dim = (((1u << NB) - 1u) & ~(1u << B_PLAY)) | LED_PLAY_GREEN;
+    if (sleeping)
+        button_dim = 0;
+    if (playing)
+        toys_lit |= LED_PLAY_GREEN;
+    if (toys_lit != previous_lights || lit != previous_keys || mid != previous_mid || dim != previous_dim) {
+        plat_lights(toys_lit, lit, button_dim, dim, glow);
+        plat_lights_mid(0, mid & ~lit);
+        previous_lights = toys_lit;
+        previous_keys = lit;
+        previous_mid = mid;
+        previous_dim = dim;
+    }
+}
+
+static void panel_input(void)
+{
+    touch_poll();
+    uint32_t now = plat_ms();
+    uint32_t buttons = plat_buttons();
+    uint32_t pressed = buttons & ~panel_buttons;
+    uint32_t keys = touch_keys();
+    uint32_t changed = keys ^ panel_keys;
+    int preset = plat_enc(EN_PRESET), algo = plat_enc(EN_ALGO), select = plat_enc(EN_SELECT);
+    int knob[4];
+    for (unsigned i = 0; i < 4; ++i)
+        knob[i] = plat_enc(EN_K1 + i);
+    int turned = preset || algo || select || knob[0] || knob[1] || knob[2] || knob[3];
+
+    if (turned) {
+        wake_up(now);
+        uint32_t lock = plat_lock();
+        sound_click();
+        plat_unlock(lock);
+    }
+    if (preset) {
+        bank = (uint8_t)wrap(bank, preset, BANK_COUNT);
+        uint32_t lock = plat_lock();
+        if (song_playing)
+            song_stop();
+        plat_unlock(lock);
+        teach_pos = 0;
+        show_card(bank_names[bank], CARD_BANK, now);
+        app_say(bank_names[bank], item_name());
+        character_changed(now);
+    }
+    if (algo) {
+        items[bank] = (uint8_t)wrap(items[bank], algo, bank_sizes[bank]);
+        show_card(item_name(), CARD_ITEM, now);
+        app_say(item_name(), NULL);
+        character_changed(now);
+        preview_item();
+    }
+    if (select) {
+        song = (uint8_t)wrap(song, select, SONG_COUNT);
+        teach_pos = 0;
+        show_card(songs[song].name, CARD_SONG, now);
+        app_say(songs[song].name, NULL);
+        uint32_t lock = plat_lock();
+        int playing = song_playing;
+        plat_unlock(lock);
+        if (playing) {
+            toggle_song(now);
+            toggle_song(now);
+        }
+    }
+    if (knob[0]) turn_knob(&knob_size, knob[0], "SIZE", now);
+    if (knob[1]) turn_knob(&knob_silly, knob[1], "SILLY", now);
+    if (knob[2]) turn_knob(&knob_night, knob[2], knob_night + knob[2] * 4 > 50 ? "NIGHT" : "DAY", now);
+    if (knob[3]) turn_knob(&knob_echo, knob[3], "ECHO", now);
+
+    for (unsigned i = 0; i < NB; ++i) {
+        if (!(pressed & (1u << i)))
+            continue;
+        if (i == B_PLAY) {
+            wake_up(now);
+            uint32_t lock = plat_lock();
+            song_index = song;
+            plat_unlock(lock);
+            toggle_song(now);
+        } else {
+            press_toy(i, now);
+        }
+    }
+
+    for (unsigned i = 0; changed && i < NKEYS; ++i) {
+        uint32_t bit = 1u << i;
+        if (!(changed & bit))
+            continue;
+        changed &= ~bit;
+        if (keys & bit) {
+            wake_up(now);
+            unsigned velocity = touch_vel(i);
+            key_down(i, velocity ? velocity : 90u, now);
+        } else {
+            uint32_t lock = plat_lock();
+            sound_note_off((int)i);
+            plat_unlock(lock);
+        }
+    }
+
+    uint32_t lock = plat_lock();
+    int playing = song_playing;
+    plat_unlock(lock);
+    if (was_playing && !playing && !sleeping)
+        start_party(now);
+    was_playing = playing;
+    if (playing || keys)
+        last_input = now;
+    if (!sleeping && now - last_input > NAP_MS)
+        fall_asleep(now);
+    if (sleeping && now - snore_at > 3400u) {
+        snore_at = now;
+        lock = plat_lock();
+        toy_start(TOY_SNORE);
+        plat_unlock(lock);
+    }
+
+    update_lights(now, buttons, keys);
+    panel_buttons = buttons;
+    panel_keys = keys;
+}
+
+void app_input_only(void)
+{
+    panel_input();
+}
+
+void app_ui_init(void)
+{
+    touch_on(1);
+    plat_backlight(PLAT_BACKLIGHT_FULL);
+    last_input = plat_ms();
+    display_reset();
+    show_card(bank_names[bank], CARD_BANK, plat_ms());
+    app_say("PLAYROOM", bank_names[bank]);
+}
+
+void app_frame(void)
+{
+    panel_input();
+    display_frame();
+}
+
+#ifdef PLAT_HOST
+int app_expect(const char *what, int *got)
+{
+    uint32_t now = plat_ms();
+    if (!strcmp(what, "canvas_cuts")) *got = (int)cv_cuts;
+    else if (!strcmp(what, "bank")) *got = bank;
+    else if (!strcmp(what, "item")) *got = items[bank];
+    else if (!strcmp(what, "song")) *got = song;
+    else if (!strcmp(what, "playing")) *got = song_playing;
+    else if (!strcmp(what, "teach")) *got = (int)teach_pos;
+    else if (!strcmp(what, "sleeping")) *got = sleeping;
+    else if (!strcmp(what, "party")) *got = party_at && now - party_at < PARTY_MS;
+    else if (!strcmp(what, "size")) *got = knob_size;
+    else if (!strcmp(what, "silly")) *got = knob_silly;
+    else if (!strcmp(what, "night")) *got = knob_night;
+    else if (!strcmp(what, "echo")) *got = knob_echo;
+    else if (!strcmp(what, "toys")) *got = (toys[0].kind != 0) + (toys[1].kind != 0);
+    else if (!strcmp(what, "voices")) {
+        *got = 0;
+        for (unsigned i = 0; i < VOICE_COUNT; ++i)
+            *got += voices[i].on;
+    } else if (!strcmp(what, "notes")) *got = (int)note_serial;
+    else return 0;
+    return 1;
+}
+#endif

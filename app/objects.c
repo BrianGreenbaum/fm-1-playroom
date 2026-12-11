@@ -1,0 +1,344 @@
+/* Instruments, drum kits and the song star. Local units centred on the object, about 200 wide. */
+
+static const char *const instrument_names[INST_COUNT] = {
+    "PIANO", "GUITAR", "BANJO", "VIOLIN", "XYLOPHONE", "FLUTE", "TRUMPET", "MUSIC BOX",
+};
+static const char *const kit_names[KIT_COUNT] = {
+    "TOY DRUMS", "BONGOS", "POTS AND PANS", "BODY BAND", "ANIMAL DRUMS", "MARCHING BAND", "STEEL DRUM", "RAIN AND THUNDER",
+};
+static const char *const kit_words[KIT_COUNT][5] = {
+    {"BOOM!", "TAP!", "BUM!", "BAP!", "CRASH!"},
+    {"DUM!", "DOO!", "BONG!", "CLONK!", "SHAKA!"},
+    {"BONG!", "CLANG!", "CRASH!", "TING!", "TINK!"},
+    {"STOMP!", "CLAP!", "SNAP!", "POP!", "TOK!"},
+    {"WOOF!", "QUACK!", "MOO!", "MEOW!", "TWEET!"},
+    {"BOOM!", "RAT-A-TAT!", "BRRRM!", "CRASH!", "TING!"},
+    {"PLINK!", "PLINK!", "PLINK!", "PLINK!", "PLINK!"},
+    {"RUMBLE!", "PITTER!", "SHHHH!", "DRIP!", "WHOOSH!"},
+};
+static const uint8_t bar_colors[8] = {C_RED, C_ORANGE, C_YELLOW, C_GREEN, C_BLUE, C_PURPLE, C_PINK, C_RED};
+
+static void draw_xylophone(const Xf *t, const float *bars, float lift)
+{
+    stroke(t, -98, -30, 98, -22, 7, C_DARK);
+    stroke(t, -98, 30, 98, 22, 7, C_DARK);
+    stroke(t, -92, 30, -100, 62, 5, C_DARK);
+    stroke(t, 92, 22, 100, 62, 5, C_DARK);
+    for (unsigned i = 0; i < 8; ++i) {
+        float e = bars[i], h = 96.0f - (float)i * 7.0f, bx = -94.0f + (float)i * 24.0f, by = -h * .5f - e * 8.0f;
+        rounded(t, bx, by, 19, h, 5, bar_colors[i], 1);
+        if (e > .25f)
+            rounded(t, bx + 4, by + 5, 4, h - 10, 2, C_LIGHT, 0);
+        circle(t, bx + 9.5f, -28.0f + (float)i, 2.4f, C_DARK, 0);
+        circle(t, bx + 9.5f, 28.0f - (float)i, 2.4f, C_DARK, 0);
+    }
+    (void)lift;
+}
+
+static void draw_piano(const Xf *t, const float *bars)
+{
+    rounded(t, -96, -40, 192, 80, 10, C_RED, 1);
+    rounded(t, -88, -58, 176, 24, 8, C_RED, 1);
+    rounded(t, -84, -10, 168, 44, 4, C_DARK, 0);
+    for (unsigned i = 0; i < 8; ++i) {
+        float e = bars[i];
+        rounded(t, -82.0f + (float)i * 20.75f, -8.0f + e * 5.0f, 19, 40, 3, e > .25f ? C_CREAM : C_LIGHT, 0);
+    }
+    static const uint8_t has_black[8] = {1, 1, 0, 1, 1, 1, 0, 0};
+    for (unsigned i = 0; i < 7; ++i)
+        if (has_black[i])
+            rounded(t, -68.0f + (float)i * 20.75f, -8, 12, 24, 2, C_DARK, 0);
+    rounded(t, -86, 40, 12, 26, 3, C_DARK, 1);
+    rounded(t, 74, 40, 12, 26, 3, C_DARK, 1);
+    circle(t, 0, -46, 6, C_YELLOW, 0);
+}
+
+static void draw_guitar(const Xf *t, const float *bars, int banjo, float any)
+{
+    float tilt_neck[8] = {-20, -14, 96, -24, 96, -6, -20, 6};
+    poly(t, tilt_neck, 4, C_BROWN, 1);
+    rounded(t, 92, -30, 26, 30, 6, C_DARK, 1);
+    if (banjo) {
+        circle(t, -40, 0, 56, C_GREY, 1);
+        circle(t, -40, 0, 48, C_LIGHT, 0);
+        rounded(t, -48, 24, 16, 8, 3, C_BROWN, 0);
+    } else {
+        ellipse(t, -62, 0, 46, 48, C_ORANGE, 1);
+        ellipse(t, -14, 0, 34, 36, C_ORANGE, 1);
+        circle(t, -30, 0, 14, C_DARK, 0);
+        rounded(t, -78, -20, 8, 40, 3, C_BROWN, 0);
+    }
+    for (unsigned i = 0; i < 4; ++i) {
+        float y = -9.0f + (float)i * 6.0f, wig = bars[i * 2] + bars[i * 2 + 1];
+        float off = wig > .05f ? fm_sin_turns((float)paper_step * .37f + (float)i * .2f) * 3.0f * fm_minf(1.0f, wig) : 0;
+        stroke(t, -74, y, -30, y + off, 1.5f, C_LIGHT);
+        stroke(t, -30, y + off, 100, y * .6f - 12.0f + (float)i, 1.5f, C_LIGHT);
+    }
+    (void)any;
+}
+
+static void draw_violin(const Xf *t, float any, float held, float time)
+{
+    Xf v = xf_child(t, -10, 0, -.35f);
+    rounded(&v, -8, -100, 16, 70, 5, C_DARK, 1);
+    ellipse(&v, 0, 10, 40, 34, C_BROWN, 1);
+    ellipse(&v, 0, -30, 32, 28, C_BROWN, 1);
+    ellipse(&v, 0, -8, 24, 12, C_BROWN, 0);
+    stroke(&v, -12, -14, -14, 4, 3, C_DARK);
+    stroke(&v, 12, -14, 14, 4, 3, C_DARK);
+    rounded(&v, -12, 22, 24, 8, 3, C_DARK, 0);
+    float saw_x = fm_sin_turns(time * (held > .1f ? 1.4f : .3f)) * (20.0f + 30.0f * any);
+    Xf bow = xf_child(t, 20 + saw_x, -10, .45f);
+    stroke(&bow, -90, 0, 90, 0, 4, C_WOOD);
+    stroke(&bow, -84, 6, 84, 6, 2, C_LIGHT);
+}
+
+static void draw_flute(const Xf *t, const float *bars)
+{
+    Xf f = xf_child(t, 0, 0, -.12f);
+    rounded(&f, -100, -11, 200, 22, 10, C_GREY, 1);
+    rounded(&f, -100, -11, 26, 22, 8, C_DGREY, 0);
+    for (unsigned i = 0; i < 6; ++i)
+        circle(&f, -40.0f + (float)i * 22.0f, 0, bars[i] > .3f ? 7 : 5, bars[i] > .3f ? C_LIGHT : C_DARK, 0);
+}
+
+static void draw_trumpet(const Xf *t, float any)
+{
+    float bell[8] = {40, -10, 96, -42 - any * 6, 96, 42 + any * 6, 40, 10};
+    rounded(t, -96, -9, 140, 18, 8, C_YELLOW, 1);
+    rounded(t, -60, 10, 90, 34, 16, C_YELLOW, 1);
+    rounded(t, -50, 18, 70, 18, 9, C_BG, 0);
+    poly(t, bell, 4, C_GOLD, 1);
+    ellipse(t, 96, 0, 10, 42 + any * 6, C_ORANGE, 0);
+    for (unsigned i = 0; i < 3; ++i) {
+        rounded(t, -40.0f + (float)i * 22.0f, -34, 12, 26, 3, C_GOLD, 1);
+        circle(t, -34.0f + (float)i * 22.0f, -36, 8, C_LIGHT, 0);
+    }
+    rounded(t, -106, -6, 14, 12, 4, C_DGREY, 0);
+}
+
+static void draw_musicbox(const Xf *t, float any, float time)
+{
+    rounded(t, -80, 0, 160, 60, 8, C_PINK, 1);
+    rounded(t, -86, -10, 172, 16, 6, C_RED, 1);
+    rounded(t, -30, 20, 60, 22, 6, C_LIGHT, 0);
+    circle(t, 0, 31, 5, C_PINK, 0);
+    stroke(t, 86, 30, 104, 30 + fm_sin_turns(time * .5f) * 10, 4, C_GOLD);
+    float spin = fm_sin_turns(time * (.15f + .6f * any));
+    Xf d = xf(t->x, t->y, t->sx * (.6f + .4f * fm_fabsf(spin)), t->sy, t->rot);
+    stroke(&d, 0, -10, 0, -50, 5, C_PINK);
+    float tutu[8] = {-26, -42, 26, -42, 14, -56, -14, -56};
+    poly(&d, tutu, 4, C_PINK, 1);
+    rounded(&d, -7, -80, 14, 26, 5, C_PURPLE, 0);
+    stroke(&d, -6, -74, -24, -94, 3, C_CREAM);
+    stroke(&d, 6, -74, 24, -94, 3, C_CREAM);
+    circle(&d, 0, -88, 9, C_CREAM, 1);
+    circle(&d, 0, -97, 5, C_BROWN, 0);
+}
+
+static void draw_instrument(const Xf *t, int idx, const float *bars, float any, float held, float time)
+{
+    switch (idx) {
+    case INST_PIANO: draw_piano(t, bars); break;
+    case INST_GUITAR: draw_guitar(t, bars, 0, any); break;
+    case INST_BANJO: draw_guitar(t, bars, 1, any); break;
+    case INST_VIOLIN: draw_violin(t, any, held, time); break;
+    case INST_XYLO: draw_xylophone(t, bars, any); break;
+    case INST_FLUTE: draw_flute(t, bars); break;
+    case INST_TRUMPET: draw_trumpet(t, any); break;
+    default: draw_musicbox(t, any, time); break;
+    }
+}
+
+/* ---- drum kits: five pieces, low keys on the left of the keyboard play piece 0 ---- */
+
+static const float kit_pos[5][2] = {{0, 26}, {-61, 16}, {-38, -36}, {38, -36}, {85, -52}};
+
+static void drum_body(const Xf *t, float cx, float cy, float w, float h, float e, int shell, int head)
+{
+    rounded(t, cx - w * .5f, cy + e * 3, w, h - e * 3, 4, shell, 1);
+    ellipse(t, cx, cy + e * 3, w * .5f, 8 - e * 2, head, 1);
+}
+
+static void kit_piece(const Xf *t, int kit, int slot, float e, float time)
+{
+    float x = kit_pos[slot][0], y = kit_pos[slot][1];
+    float wob = 0;
+    Xf p = xf_child(t, x, y - e * 6, wob);
+    switch (kit) {
+    case KIT_TOY:
+        if (slot == 0) {
+            float r = 46 * (1 - .08f * e);
+            ellipse(&p, 0, 0, r * (1 + .06f * e), r, C_RED, 1);
+            circle(&p, 0, 0, r * .72f, C_LIGHT, 0);
+            circle(&p, 0, 0, 10, C_YELLOW, 0);
+        } else if (slot == 4) {
+            stroke(t, x, y, x, y + 118, 4, C_DARK);
+            Xf c = xf_child(t, x, y + e * 3, -.18f + fm_sin_turns(time * 3.0f) * .25f * e);
+            ellipse(&c, 0, 0, 32, 6 - e * 2, C_YELLOW, 1);
+        } else {
+            drum_body(&p, 0, 0, slot == 1 ? 62 : 42, 22, e, C_BLUE, C_LIGHT);
+        }
+        break;
+    case KIT_BONGO:
+        if (slot < 3) {
+            float w = slot == 2 ? 30 : 40, h = slot == 2 ? 26 : 50;
+            drum_body(&p, slot == 2 ? -16 : 0, -h * .4f, w, h, e, slot == 2 ? C_WOOD : C_ORANGE, C_CREAM);
+            if (slot == 2)
+                drum_body(&p, 18, -h * .4f, w * .8f, h, e, C_WOOD, C_CREAM);
+        } else if (slot == 3) {
+            float bell[8] = {-14, -18, 14, -18, 20, 14, -20, 14};
+            poly(&p, bell, 4, C_GREY, 1);
+            rounded(&p, -6, -26, 12, 10, 3, C_DGREY, 0);
+        } else {
+            Xf s = xf_child(t, x, y, fm_sin_turns(time * 4.0f) * .5f * e);
+            ellipse(&s, 0, 0, 14, 22, C_YELLOW, 1);
+            rounded(&s, -3, -40, 6, 22, 3, C_BROWN, 0);
+        }
+        break;
+    case KIT_POTS:
+        if (slot == 0) {
+            rounded(&p, -40, -26, 80, 56, 8, C_GREY, 1);
+            rounded(&p, -52, -20, 14, 8, 3, C_DGREY, 0);
+            rounded(&p, 38, -20, 14, 8, 3, C_DGREY, 0);
+            ellipse(&p, 0, -26, 40, 7, C_DGREY, 0);
+        } else if (slot == 1) {
+            circle(&p, 0, 0, 24, C_DGREY, 1);
+            circle(&p, 0, 0, 18, C_DARK, 0);
+            stroke(&p, 20, 6, 50, 18, 7, C_BROWN);
+        } else if (slot == 2) {
+            ellipse(&p, 0, 0, 28, 10, C_GREY, 1);
+            circle(&p, 0, -10, 5, C_DARK, 0);
+        } else if (slot == 3) {
+            stroke(&p, -24, 14, 10, -10, 4, C_GREY);
+            ellipse(&p, 14, -14, 9, 6, C_GREY, 1);
+        } else {
+            rounded(&p, -14, -10, 28, 28, 5, C_BLUE, 1);
+            stroke(&p, 14, -2, 22, 8, 4, C_BLUE);
+        }
+        break;
+    case KIT_BODY:
+        if (slot == 0) {
+            rounded(&p, -34, -6, 64, 30, 14, C_RED, 1);
+            rounded(&p, -34, 18, 64, 8, 4, C_LIGHT, 0);
+        } else if (slot == 1) {
+            Xf l = xf_child(&p, -12 + e * 8, 0, .3f), r = xf_child(&p, 12 - e * 8, 0, -.3f);
+            ellipse(&l, 0, 0, 13, 22, C_TAN, 1);
+            ellipse(&r, 0, 0, 13, 22, C_TAN, 1);
+        } else if (slot == 2) {
+            ellipse(&p, 0, 0, 18, 20, C_TAN, 1);
+            ellipse(&p, -4, -22, 6, 10, C_TAN, 1);
+            if (e > .2f) star_shape(&p, 18, -26, 10, 4, 4, 0, C_YELLOW, 0);
+        } else if (slot == 3) {
+            circle(&p, 0, 0, 24, C_CREAM, 1);
+            ellipse(&p, 0, 6, 10 + e * 4, 6 + e * 8, C_RED, 0);
+            eyes(&p, -9, 9, -8, 3, &(Pose){0});
+        } else {
+            circle(&p, 0, 0, 22, C_CREAM, 1);
+            circle(&p, -10, 6, 6, C_PINK, 0);
+            circle(&p, 10, 6, 6, C_PINK, 0);
+        }
+        break;
+    case KIT_ANIMAL: {
+        static const int8_t who[5] = {AN_DOG, AN_DUCK, AN_COW, AN_CAT, AN_BIRD};
+        static const float spot[5][2] = {{-62, 62}, {-30, -10}, {6, 62}, {74, 62}, {44, -14}};
+        Pose ps = {.t = time, .mouth = e};
+        float lx, ly;
+        xf_apply(t, spot[slot][0], spot[slot][1] - e * 12.0f, &lx, &ly);
+        Xf head = xf(lx, ly, t->sx * .5f, t->sy * .5f, 0);
+        draw_animal(&head, who[slot], &ps);
+        break;
+    }
+    case KIT_MARCH:
+        if (slot == 0) {
+            circle(&p, 0, 0, 48, C_RED, 1);
+            circle(&p, 0, 0, 40, C_LIGHT, 0);
+            star_shape(&p, 0, 0, 18, 8, 5, 0, C_BLUE, 0);
+        } else if (slot < 3) {
+            drum_body(&p, 0, 0, 46, 26, e, C_BLUE, C_LIGHT);
+            stroke(&p, -23, 6, 0, 26, 2, C_YELLOW);
+            stroke(&p, 0, 26, 23, 6, 2, C_YELLOW);
+        } else if (slot == 3) {
+            Xf l = xf_child(&p, -10 - e * 10, 0, .2f), r = xf_child(&p, 10 + e * 10, 0, -.2f);
+            ellipse(&l, 0, 0, 8, 26, C_YELLOW, 1);
+            ellipse(&r, 0, 0, 8, 26, C_YELLOW, 1);
+        } else {
+            float tri[6] = {0, -26, 24, 18, -24, 18};
+            poly(&p, tri, 3, C_GREY, 1);
+            float hole[6] = {0, -14, 14, 12, -14, 12};
+            poly(&p, hole, 3, night_mode ? C_BGN : C_BG, 0);
+        }
+        break;
+    case KIT_RAIN:
+        if (slot == 0) {
+            float bolt[12] = {-6, -30, 12, -30, 2, -6, 16, -6, -10, 34, -2, 4};
+            if (e > .1f) poly(&p, bolt, 6, C_YELLOW, 1);
+            else circle(&p, 0, 0, 10, C_GREY, 0);
+        } else if (slot == 3) {
+            float drop[8] = {0, -22, 12, 2, 0, 14, -12, 2};
+            poly(&p, drop, 4, C_BLUE, 1);
+        } else if (slot == 2) {
+            Xf s = xf_child(t, x, y, -.4f + e * .3f);
+            rounded(&s, -60, -8, 120, 16, 8, C_WOOD, 1);
+        } else if (slot == 4) {
+            for (unsigned i = 0; i < 3; ++i)
+                stroke(&p, -30.0f + e * 10, -10.0f + (float)i * 10.0f, 30.0f + e * 20, -14.0f + (float)i * 10.0f, 3, C_LIGHT);
+        } else {
+            for (unsigned i = 0; i < 4; ++i)
+                stroke(&p, -18.0f + (float)i * 12.0f, -14, -22.0f + (float)i * 12.0f, 4 + e * 10, 3, C_BLUE);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+static void draw_kit(const Xf *t, int kit, const float *slots, const float *keys27, float time)
+{
+    if (kit == KIT_STEEL) {
+        ellipse(t, 0, 30, 100, 26, C_DGREY, 1);
+        ellipse(t, 0, 0, 100, 40, C_GREY, 1);
+        ellipse(t, 0, 0, 88, 32, C_LIGHT, 0);
+        for (unsigned i = 0; i < 9; ++i) {
+            float a = (float)i / 9.0f;
+            float e = fm_maxf(keys27[i * 3], fm_maxf(keys27[i * 3 + 1], keys27[i * 3 + 2]));
+            ellipse(t, fm_sin_turns(a + .25f) * 60, fm_sin_turns(a) * 20, 14 + e * 4, 6 + e * 2, e > .2f ? C_YELLOW : C_CREAM, 0);
+        }
+        circle(t, 0, 0, 12, C_CREAM, 0);
+        stroke(t, -70, 40, -76, 90, 4, C_DARK);
+        stroke(t, 70, 40, 76, 90, 4, C_DARK);
+        return;
+    }
+    if (kit == KIT_RAIN) {
+        for (unsigned i = 0; i < 5; ++i)
+            circle(t, -70.0f + (float)i * 35.0f, -70.0f - (float)((i * 7u) % 3u) * 8.0f, 34, night_mode ? C_GREY : C_LIGHT, 1);
+        ellipse(t, 0, -54, 100, 22, night_mode ? C_GREY : C_LIGHT, 0);
+        for (unsigned i = 0; i < 9; ++i) {
+            float fall = fm_floorf((float)paper_step * .5f + (float)i * .37f), y = -24.0f + (float)(((unsigned)fall * 13u + i * 29u) % 70u);
+            stroke(t, -88.0f + (float)i * 22.0f, y, -91.0f + (float)i * 22.0f, y + 10, 3, C_BLUE);
+        }
+    }
+    if (kit == KIT_TOY || kit == KIT_MARCH) {
+        stroke(t, -60, 26, -70, 66, 4, C_DARK);
+        stroke(t, -60, 26, -50, 66, 4, C_DARK);
+    }
+    static const uint8_t order[5] = {4, 2, 3, 1, 0}, animal_order[5] = {4, 1, 0, 2, 3};
+    const uint8_t *o = kit == KIT_ANIMAL ? animal_order : order;
+    for (unsigned i = 0; i < 5; ++i)
+        kit_piece(t, kit, o[i], slots[o[i]], time);
+}
+
+static void draw_star(const Xf *t, float wiggle, const Pose *p)
+{
+    Xf s = xf_child(t, 0, 0, wiggle);
+    star_shape(&s, 0, 0, 52, 23, 5, 0, C_YELLOW, 1);
+    eyes(&s, -10, 10, -6, 4, p);
+    if (p->mouth > .2f)
+        ellipse(&s, 0, 8, 6, 4 + 4 * p->mouth, C_DARK, 0);
+    else {
+        stroke(&s, -8, 6, 0, 10, 3, C_DARK);
+        stroke(&s, 0, 10, 8, 6, 3, C_DARK);
+    }
+    circle(&s, -19, 4, 4, C_PINK, 0);
+    circle(&s, 19, 4, 4, C_PINK, 0);
+}

@@ -1,0 +1,5 @@
+.deps/
+app/build/
+app/samples_gen.h
+app/web/words/
+__pycache__/

@@ -1,0 +1,19 @@
+{
+ "bird": "bird_1_c1",
+ "cat": "cat_1_c1",
+ "chick": "chick_1_c1",
+ "cow": "cow_2_c1",
+ "dog": "dog_1_c1",
+ "donkey": "donkey_1_c1",
+ "duck": "duck_2_c1",
+ "elephant": "elephant_2_c1",
+ "frog": "frog_2_c1",
+ "goat": "goat_1_c1",
+ "horse": "horse_1_c2",
+ "lion": "lion_1_c1",
+ "owl": "owl_1_c1",
+ "pig": "pig_1_c2",
+ "pig_alt": "pig_2_c2",
+ "rooster": "rooster_2_c1",
+ "sheep": "sheep_1_c1"
+}

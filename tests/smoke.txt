@@ -1,0 +1,78 @@
+# Playroom smoke test: banks, items, toys, knobs, songs, teaching, mash party, nap and wake.
+wait 1200
+expect canvas_cuts 0
+expect bank 0
+expect item 0
+expect size 50
+expect night 20
+# An animal key sounds and counts a note.
+tapkey 7 100
+wait 200
+expect notes 1
+# ALGORITHM picks the next animal, PRESET the next bank.
+turn ALGO 1
+expect item 1
+turn PRESET 1
+expect bank 1
+turn ALGO 2
+expect item 2
+turn PRESET 1
+expect bank 2
+turn PRESET 1
+expect bank 3
+turn PRESET 1
+expect bank 0
+# Knobs: size, silly, night, echo.
+turn K1 2
+expect size 58
+turn K2 3
+expect silly 12
+turn K3 -5
+expect night 0
+turn K4 1
+expect echo 4
+# Toy buttons.
+tap FX
+expect toys 1
+tap HOME
+wait 100
+# Mash six keys fast for a party.
+tapkey 1 90
+tapkey 3 90
+tapkey 5 90
+tapkey 8 90
+tapkey 10 90
+tapkey 12 90
+wait 50
+expect party 1
+wait 3000
+expect party 0
+# Songs bank: follow the lit keys (Twinkle starts C4 C4 G4).
+turn PRESET 3
+expect bank 3
+expect song 0
+expect teach 0
+tapkey 7 100
+expect teach 1
+tapkey 9 100
+expect teach 1
+tapkey 7 100
+tapkey 14 100
+expect teach 3
+# PLAY sings the song, SELECT changes it.
+tap PLAY
+wait 300
+expect playing 1
+turn SELECT 1
+expect song 1
+expect playing 1
+tap PLAY
+wait 100
+expect playing 0
+# Nap after a minute idle, wake on any key.
+wait 61000
+expect sleeping 1
+tapkey 7 80
+wait 100
+expect sleeping 0
+expect canvas_cuts 0

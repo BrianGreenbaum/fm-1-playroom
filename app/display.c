@@ -1,0 +1,521 @@
+/* The screen: a paper stage redrawn as stop-motion at 8 frames a second, and at once on every hit. */
+
+#define STRIP_H 12
+#define STEP_MS 125u
+
+enum { CARD_BANK, CARD_ITEM, CARD_SONG };
+
+#include "paper.c"
+#include "characters.c"
+#include "objects.c"
+
+static PLAT_POOL uint16_t previous_image[SCREEN_W * SCREEN_H];
+static PLAT_POOL uint16_t transfer_strip[SCREEN_W * STRIP_H];
+static int have_previous, frame_pending;
+static uint32_t last_step = UINT32_MAX, shown_serial;
+static uint32_t hit_at, key_at[NKEYS], slot_at[5], teach_ok_at, swap_at;
+static uint8_t hit_key_index, hit_slot, hit_black;
+static const char *card_text;
+static uint8_t card_kind;
+static uint32_t card_at;
+static const char *meter_label;
+static uint8_t meter_value;
+static uint32_t meter_at;
+
+typedef struct { uint32_t at; uint8_t key; } Bubble;
+static Bubble bubbles[10];
+static unsigned bubble_cursor;
+
+
+static void show_card(const char *text, int kind, uint32_t now)
+{
+    card_text = text;
+    card_kind = (uint8_t)kind;
+    card_at = now ? now : 1u;
+    frame_pending = 1;
+}
+
+static void show_meter(const char *label, unsigned value, uint32_t now)
+{
+    meter_label = label;
+    meter_value = (uint8_t)value;
+    meter_at = now ? now : 1u;
+    frame_pending = 1;
+}
+
+static void hit_key(unsigned key, uint32_t now)
+{
+    (void)key;
+    (void)now;
+    frame_pending = 1;
+}
+
+static void character_changed(uint32_t now)
+{
+    swap_at = now ? now : 1u;
+    hit_at = 0;
+    frame_pending = 1;
+}
+
+static float age_s(uint32_t at, uint32_t now) { return at ? (float)(now - at) * .001f : 99.0f; }
+
+static struct { const char *word; uint32_t at; uint8_t paper, ink; } top;
+
+/* One word at a time at the top of the screen: the newest wins. */
+static void offer_top(const char *word, uint32_t at, float seconds, int paper, int inkc, uint32_t now)
+{
+    if (!at || age_s(at, now) >= seconds)
+        return;
+    if (!top.word || at >= top.at) {
+        top.word = word;
+        top.at = at;
+        top.paper = (uint8_t)paper;
+        top.ink = (uint8_t)inkc;
+    }
+}
+
+static int item_card_up(uint32_t now) { return card_text && card_kind == CARD_ITEM && age_s(card_at, now) < 1.2f; }
+
+static float bounce_lift(float a) { return a >= 0 && a < .42f ? fm_sin_turns(a / .42f * .5f) * 34.0f : 0; }
+
+static float bounce_squash(float a)
+{
+    if (a < 0 || a > .52f) return 0;
+    if (a < .07f) return .18f;
+    if (a < .36f) return -.07f;
+    if (a < .42f) return 0;
+    return .14f * (1.0f - (a - .42f) / .1f);
+}
+
+/* ---- the stage behind the cast ---- */
+
+static void sky(uint32_t now, int songs_stage)
+{
+    Xf screen = xf(0, 0, 1, 1, 0);
+    paper_still = 1;
+    if (night_mode) {
+        for (unsigned i = 0; i < 12; ++i) {
+            uint32_t h = i * 2654435761u;
+            float x = 12.0f + (float)(h % 216u), y = 10.0f + (float)((h >> 8) % (songs_stage ? 140u : 90u));
+            if (((now / 400u) + i) % 5u)
+                star_shape(&screen, x, y, 4, 1.6f, 4, 0, C_LIGHT, 0);
+        }
+        if (!songs_stage) {
+            circle(&screen, 198, 40, 17, C_YELLOW, 0);
+            circle(&screen, 207, 34, 15, C_BGN, 0);
+        }
+    } else {
+        circle(&screen, 200, 40, 17, C_YELLOW, 1);
+        float cx = (float)((now / 250u) % 320u) - 40.0f;
+        paper_still = 0;
+        ellipse(&screen, cx, 52, 20, 9, C_LIGHT, 0);
+        ellipse(&screen, cx + 14, 46, 13, 9, C_LIGHT, 0);
+        paper_still = 1;
+    }
+}
+
+static void ground(int style)
+{
+    Xf screen = xf(0, 0, 1, 1, 0);
+    paper_still = 1;
+    if (style == 0) {
+        float hill[] = {0, 190, 60, 178, 120, 174, 180, 178, 240, 188, 244, 244, -4, 244};
+        poly(&screen, hill, 7, C_GR, 0);
+        for (unsigned i = 0; i < 6; ++i)
+            circle(&screen, 18.0f + (float)i * 42.0f, 214.0f + (float)(i & 1u) * 12.0f, 3, i & 1u ? C_PINK : C_YELLOW, 0);
+    } else {
+        rounded(&screen, -4, 200, 248, 48, 0, style == 1 ? C_WOOD : C_GR, 0);
+        stroke(&screen, 0, 200, 240, 200, 3, C_SH);
+    }
+}
+
+/* ---- the screen-wide toy effects ---- */
+
+static void effects(uint32_t now, float t)
+{
+    Xf screen = xf(0, 0, 1, 1, 0);
+    paper_still = 0;
+    float pa = age_s(party_at, now);
+    if (pa < 2.6f) {
+        static const uint8_t colors[6] = {C_PINK, C_ORANGE, C_YELLOW, C_BLUE, C_RED, C_GREEN};
+        for (unsigned i = 0; i < 40; ++i) {
+            float r1 = jitter(i * 977u) + .5f, r2 = jitter(i * 3571u) + .5f;
+            float y = -10.0f + pa * (110.0f + 120.0f * r2) - r1 * 120.0f;
+            if (y < -8.0f || y > 240.0f) continue;
+            float x = r1 * 240.0f + fm_sin_turns(pa * .5f + (float)i * .1f) * 10.0f;
+            Xf c = xf(x, y, 1, 1, pa * 6.0f + (float)i);
+            rounded(&c, -5, -3, 10, 6, 1, colors[i % 6u], 0);
+        }
+        if (pa < 1.6f)
+            offer_top("PARTY!", party_at, 1.6f, C_YELLOW, C_DARK, now);
+    }
+    float sp = age_s(fx_at[TOY_SPARKLE], now);
+    if (sp < 1.3f)
+        for (unsigned i = 0; i < 10; ++i) {
+            float r = (3.0f + 6.0f * (jitter(i * 31u + paper_step) + .5f)) * (1.0f - sp / 1.3f);
+            star_shape(&screen, 20.0f + (jitter(i * 131u) + .5f) * 200.0f, 16.0f + (jitter(i * 177u) + .5f) * 150.0f, r + 2, r * .4f + 1, 4, 0, C_LIGHT, 0);
+        }
+    float si = age_s(fx_at[TOY_SIREN], now);
+    if (si < 1.6f) {
+        int on = ((unsigned)(si * 4.0f)) & 1u;
+        circle(&screen, 28, 26, 14, on ? C_RED : C_BLUE, 1);
+        rounded(&screen, 18, 38, 20, 8, 2, C_DARK, 0);
+        offer_top("WEE-OO!", fx_at[TOY_SIREN], 1.6f, C_LIGHT, on ? C_RED : C_BLUE, now);
+    }
+    float wh = age_s(fx_at[TOY_WHOOSH], now);
+    if (wh < 1.1f)
+        for (unsigned i = 0; i < 6; ++i) {
+            float y = 40.0f + (float)i * 26.0f, x = -80.0f + wh * 420.0f - (jitter(i * 7u) + .5f) * 60.0f;
+            stroke(&screen, x, y, x + 60.0f, y, 4, C_LIGHT);
+        }
+    float po = age_s(fx_at[TOY_POP], now);
+    if (po < 1.4f)
+        for (unsigned i = 0; i < 8; ++i) {
+            float x = 30.0f + (float)i * 26.0f + fm_sin_turns(po + (float)i * .3f) * 6.0f, y = 220.0f - po * (120.0f + 40.0f * (jitter(i) + .5f));
+            float r = 6.0f + (float)(i % 3u) * 3.0f;
+            if (po < 1.2f || (i & 1u)) {
+                circle(&screen, x, y, r, C_LIGHT, 0);
+                circle(&screen, x, y, r - 2.5f, night_mode ? C_BGN : C_SKY2, 0);
+                circle(&screen, x - r * .35f, y - r * .35f, 2, C_LIGHT, 0);
+            }
+        }
+    float ho = age_s(fx_at[TOY_HONK], now);
+    if (ho < .9f)
+        offer_top("HONK!", fx_at[TOY_HONK], .9f, C_YELLOW, C_DARK, now);
+    float za = age_s(fx_at[TOY_ZAP], now);
+    if (za < .6f) {
+        float bolt[12] = {110, 0, 140, 0, 122, 40, 146, 40, 96, 110, 112, 54};
+        poly(&screen, bolt, 6, C_YELLOW, 1);
+        offer_top("ZAP!", fx_at[TOY_ZAP], .6f, C_LIGHT, C_ORANGE, now);
+    }
+    float ta = fm_minf(age_s(fx_at[TOY_TADA], now), age_s(fx_at[TOY_STAR], now));
+    float tok = age_s(teach_ok_at, now);
+    float burst = fm_minf(ta, tok);
+    if (burst < .8f) {
+        float cy = bank == BANK_SONGS ? 86.0f : 110.0f;
+        for (unsigned j = 0; j < 8; ++j) {
+            float a = (float)j / 8.0f, r = 60.0f + burst * 80.0f;
+            star_shape(&screen, 120.0f + fm_sin_turns(a + .25f) * r, cy + fm_sin_turns(a) * r * .8f, 8, 3.2f, 4, 0, (j & 1u) ? C_LIGHT : C_PINK, 0);
+        }
+    }
+    if (age_s(fx_at[TOY_TADA], now) < 1.3f)
+        offer_top("TA-DA!", fx_at[TOY_TADA], 1.3f, C_PINK, C_DARK, now);
+    float wake = age_s(wake_at, now);
+    if (wake < 1.3f)
+        offer_top("PEEKABOO!", wake_at, 1.3f, C_LIGHT, C_DARK, now);
+    if (sleeping) {
+        float z = fm_fabsf(t * .6f - fm_floorf(t * .6f)), z2 = t * .6f + .5f;
+        z2 -= fm_floorf(z2);
+        text_center((int)(176.0f + z * 16.0f), (int)(110.0f - z * 50.0f), z > .5f ? &FONT_L : &FONT_M, "Z", C_LIGHT);
+        text_center((int)(176.0f + z2 * 16.0f), (int)(110.0f - z2 * 50.0f), &FONT_M, "Z", C_LIGHT);
+    }
+}
+
+/* ---- the cards that name things ---- */
+
+static void cards(uint32_t now)
+{
+    paper_still = 1;
+    if (top.word && !item_card_up(now))
+        word_card(120, 34, fm_minf(1.0f, .5f + age_s(top.at, now) * 8.0f), top.word, top.paper, top.ink);
+    float ca = age_s(card_at, now);
+    float limit = card_kind == CARD_BANK ? 1.2f : card_kind == CARD_SONG ? 1.6f : 1.2f;
+    if (card_text && ca < limit) {
+        float pop = fm_minf(1.0f, ca * 7.0f);
+        if (card_kind == CARD_BANK)
+            word_card(120, 112, pop, card_text, C_LIGHT, C_DARK);
+        else if (card_kind == CARD_SONG)
+            word_card(120, 112, pop, card_text, C_ORANGE, C_LIGHT);
+        else
+            word_card(120, 30, pop, card_text, C_YELLOW, C_DARK);
+    }
+    float ma = age_s(meter_at, now);
+    if (meter_label && ma < 1.1f) {
+        Xf screen = xf(0, 0, 1, 1, 0);
+        rounded(&screen, 16, 8, 208, 34, 17, C_LIGHT, 1);
+        cv_text(30, 17, &FONT_S, meter_label, paper_rgb[C_DARK]);
+        for (unsigned i = 0; i < 10; ++i)
+            circle(&screen, 104.0f + (float)i * 11.0f, 25, 4, (unsigned)meter_value >= i * 10u + 5u ? C_ORANGE : C_CREAM, 0);
+    }
+}
+
+/* ---- the cast on stage ---- */
+
+typedef struct { float lift, sq, rot, scale, mouth; } Motion;
+
+static Motion motion(uint32_t now, float t)
+{
+    Motion m = {0};
+    float size = .7f + .6f * (float)knob_size * .01f, silly = (float)knob_silly * .01f;
+    float a = age_s(hit_at, now);
+    m.lift = bounce_lift(a);
+    m.sq = bounce_squash(a);
+    m.mouth = a < .45f ? 1.0f - a / .45f : 0;
+    if (knob_echo) {
+        float e = (float)knob_echo * .01f;
+        for (unsigned i = 1; i <= 2; ++i) {
+            float ea = a - .33f * (float)i, k = e * (i == 1 ? .55f : .3f);
+            m.lift += bounce_lift(ea) * k;
+            m.sq += bounce_squash(ea) * k;
+        }
+    }
+    float boing = age_s(fx_at[TOY_BOING], now);
+    if (boing < 1.0f) {
+        m.sq += fm_sin_turns(boing * 4.0f) * .3f * (1.0f - boing);
+        m.lift += 20.0f * (1.0f - boing) * fm_fabsf(fm_sin_turns(boing * 2.0f));
+    }
+    float honk = age_s(fx_at[TOY_HONK], now);
+    if (honk < .4f) m.lift += bounce_lift(honk) * .8f;
+    float up = age_s(fx_at[TOY_SLIDE_UP], now), down = age_s(fx_at[TOY_SLIDE_DOWN], now);
+    if (up < .8f) m.sq -= .3f * fm_sin_turns(fm_minf(up / .7f, 1.0f) * .5f);
+    if (down < .8f) m.sq += .3f * fm_sin_turns(fm_minf(down / .7f, 1.0f) * .5f);
+    float whoosh = age_s(fx_at[TOY_WHOOSH], now);
+    if (whoosh < 1.1f) m.rot -= .25f * fm_sin_turns(whoosh / 1.1f * .5f);
+    float roll = age_s(fx_at[TOY_DRUMROLL], now), zap = age_s(fx_at[TOY_ZAP], now);
+    if (roll < .9f || zap < .5f) m.rot += jitter(paper_step * 31u) * .16f;
+    float wake = age_s(wake_at, now);
+    if (wake < .6f) m.lift += fm_sin_turns(wake / .6f * .5f) * 30.0f;
+    float swap = age_s(swap_at, now);
+    float in = swap < .3f ? swap / .3f : 1.0f;
+    m.rot += fm_sin_turns(t * .75f) * .12f * silly;
+    m.sq += fm_sin_turns(t * 1.1f) * .06f * silly;
+    m.sq += sleeping ? .03f * fm_sin_turns(t * .25f) : .015f * fm_sin_turns(t * .4f);
+    m.scale = size * (.4f + .6f * in);
+    return m;
+}
+
+static Pose pose_now(uint32_t now, float t, const Motion *m)
+{
+    Pose p = {.t = t, .mouth = m->mouth, .black = hit_black};
+    p.eyes_shut = sleeping || fm_fabsf(t - 3.4f * fm_floorf(t / 3.4f)) < .13f;
+    (void)now;
+    return p;
+}
+
+static void stage_animals(uint32_t now, float t)
+{
+    night_mode = knob_night > 50;
+    sky(now, 0);
+    ground(0);
+    paper_still = 0;
+    Motion m = motion(now, t);
+    Pose p = pose_now(now, t, &m);
+    int animal = items[BANK_ANIMALS];
+    float pa = age_s(party_at, now);
+    if (pa < 2.6f) {
+        for (unsigned j = 0; j < 2; ++j) {
+            int who = (animal + 3 + (int)j * 5) % ANIMAL_COUNT;
+            float lift = bounce_lift(pa * 2.4f - fm_floorf(pa * 2.4f) - (float)j * .2f);
+            Xf side = xf(j ? 206.0f : 36.0f, 206.0f - lift * .6f, j ? -.42f : .42f, .42f, 0);
+            Pose ps = {.t = t, .mouth = .8f};
+            draw_animal(&side, who, &ps);
+        }
+    }
+    Xf body = xf(120 + (animal == AN_ELEPHANT ? 6.0f : 0), 198.0f - m.lift, m.scale * (1.0f + m.sq), m.scale * (1.0f - m.sq), m.rot);
+    draw_animal(&body, animal, &p);
+    float a = age_s(hit_at, now);
+    if (a < .9f && !sleeping && !item_card_up(now))
+        offer_top(animal_words[animal], hit_at, .9f, C_LIGHT, C_DARK, now);
+}
+
+static void music_bubbles(uint32_t now)
+{
+    paper_still = 0;
+    Xf screen = xf(0, 0, 1, 1, 0);
+    for (unsigned i = 0; i < 10; ++i) {
+        float a = age_s(bubbles[i].at, now);
+        if (a > 1.6f) continue;
+        unsigned k = bubbles[i].key;
+        float x = 40.0f + (float)(k % 8u) * 22.0f + fm_sin_turns(a * .8f + (float)k * .1f) * 7.0f, y = 80.0f - a * 50.0f;
+        int c = bar_colors[k % 8u];
+        Xf n = xf(x, y, 1, 1, -.4f);
+        ellipse(&n, 0, 0, 6, 4.5f, c, 0);
+        stroke(&screen, x + 5, y, x + 5, y - 16, 2.4f, c);
+    }
+}
+
+static void stage_instruments(uint32_t now, float t)
+{
+    night_mode = knob_night > 50;
+    sky(now, 0);
+    ground(1);
+    paper_still = 0;
+    Motion m = motion(now, t);
+    float bars[8], any = 0, held = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        bars[i] = 0;
+    for (unsigned k = 0; k < NKEYS; ++k) {
+        float e = key_at[k] ? fm_expf(-age_s(key_at[k], now) * 6.0f) : 0;
+        if (e > bars[k % 8u]) bars[k % 8u] = e;
+        if (e > any) any = e;
+    }
+    held = panel_keys ? 1.0f : 0;
+    float s = m.scale * .95f;
+    Xf obj = xf(120, 138.0f - m.lift * .7f, s * (1.0f + m.sq), s * (1.0f - m.sq), m.rot);
+    draw_instrument(&obj, items[BANK_INSTRUMENTS], bars, any, held, t);
+    music_bubbles(now);
+}
+
+static void stage_drums(uint32_t now, float t)
+{
+    night_mode = knob_night > 50;
+    sky(now, 0);
+    ground(2);
+    paper_still = 0;
+    Motion m = motion(now, t);
+    float slots[5], keys27[NKEYS];
+    for (unsigned i = 0; i < 5; ++i)
+        slots[i] = slot_at[i] ? fm_minf(1.2f, fm_expf(-age_s(slot_at[i], now) * 8.0f) * 1.2f) : 0;
+    for (unsigned k = 0; k < NKEYS; ++k)
+        keys27[k] = key_at[k] ? fm_expf(-age_s(key_at[k], now) * 5.0f) : 0;
+    float boing = age_s(fx_at[TOY_BOING], now);
+    if (boing < 1.0f)
+        for (unsigned i = 0; i < 5; ++i)
+            slots[i] = fm_maxf(slots[i], (1.0f - boing) * .8f);
+    float s = m.scale * .92f + .08f;
+    Xf kit = xf(120, 132.0f - m.lift * .25f, s, s, m.rot * .5f);
+    draw_kit(&kit, items[BANK_DRUMS], slots, keys27, t);
+    float a = age_s(hit_at, now);
+    if (a < .6f && !sleeping && !item_card_up(now)) {
+        int kit_i = items[BANK_DRUMS];
+        const char *w = kit_words[kit_i][kit_i == KIT_STEEL ? 0 : hit_slot];
+        offer_top(w, hit_at, .6f, C_LIGHT, C_DARK, now);
+    }
+}
+
+static void stage_songs(uint32_t now, float t)
+{
+    night_mode = 1;
+    sky(now, 1);
+    paper_still = 0;
+    Motion m = motion(now, t);
+    Pose p = pose_now(now, t, &m);
+    uint32_t lock = plat_lock();
+    int playing = song_playing;
+    unsigned pos = playing ? song_pos : teach_pos, index = playing ? song_index : song;
+    plat_unlock(lock);
+    const Song *s = &songs[index];
+    float ok = fm_minf(age_s(teach_ok_at, now), age_s(hit_at, now));
+    float bump = ok < .5f ? fm_sin_turns(ok / .5f * .5f) : 0;
+    float sz = m.scale * (1.0f + .12f * bump);
+    Xf star = xf(120, 86.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq), sz * (1.0f - m.sq), 0);
+    draw_star(&star, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
+    Xf screen = xf(0, 0, 1, 1, 0);
+    paper_still = 1;
+    rounded(&screen, 10, 150, 220, 60, 22, C_GRN, 0);
+    for (int j = 4; j >= 0; --j) {
+        int note = song_note(s, pos + (unsigned)j);
+        int big = j == 0;
+        float r = big ? 15.0f + 2.0f * fm_sin_turns(t * 1.3f) : 10.0f;
+        paper_still = big ? 0 : 1;
+        circle(&screen, 40.0f + (float)j * 40.0f, 180, r, bar_colors[(unsigned)(note % 12) * 8u / 12u], big);
+    }
+    paper_still = 1;
+    stroke(&screen, 22, 226, 218, 226, 5, C_GRN);
+    float done = (float)(pos % s->count) / (float)s->count;
+    if (done > .01f)
+        stroke(&screen, 22, 226, 22.0f + 196.0f * done, 226, 5, C_YELLOW);
+    text_center(120, 140, &FONT_XS, playing ? "LISTEN..." : "PRESS THE LIT KEY", C_LIGHT);
+}
+
+static void take_events(uint32_t now)
+{
+    uint32_t lock = plat_lock();
+    uint32_t serial = note_serial;
+    NoteEvent events[16];
+    unsigned count = serial - shown_serial;
+    if (count > 16u) count = 16u;
+    for (unsigned i = 0; i < count; ++i)
+        events[i] = note_events[(serial - count + i) & 15u];
+    plat_unlock(lock);
+    shown_serial = serial;
+    for (unsigned i = 0; i < count; ++i) {
+        unsigned key = events[i].key < NKEYS ? events[i].key : 12u;
+        hit_at = now;
+        key_at[key] = now;
+        hit_key_index = (uint8_t)key;
+        hit_black = (uint8_t)((0x252A52Au >> key) & 1u);
+        hit_slot = (uint8_t)(key * 5u / NKEYS);
+        slot_at[hit_slot] = now;
+        bubbles[bubble_cursor++ % 10u] = (Bubble){now, (uint8_t)key};
+        frame_pending = 1;
+    }
+}
+
+/* The draw buffer keeps an RGB565 copy so stable parts of the LCD stay quiet. */
+static void present_display(void)
+{
+    for (int top = 0; top < SCREEN_H; top += STRIP_H) {
+        int left = SCREEN_W, right = 0;
+        for (int row = top; row < top + STRIP_H; ++row) {
+            const uint16_t *line = &cv_px[row * SCREEN_W];
+            const uint16_t *previous = &previous_image[row * SCREEN_W];
+            for (int x = 0; x < left; ++x)
+                if (!have_previous || line[x] != previous[x]) {
+                    left = x;
+                    break;
+                }
+            for (int x = SCREEN_W - 1; x >= right; --x)
+                if (!have_previous || line[x] != previous[x]) {
+                    right = x + 1;
+                    break;
+                }
+        }
+        if (left >= right)
+            continue;
+        int width = right - left;
+        lcd_sync();
+        for (int row = 0; row < STRIP_H; ++row) {
+            int offset = (top + row) * SCREEN_W + left;
+            memcpy(&transfer_strip[row * width], &cv_px[offset], (unsigned)width * sizeof(uint16_t));
+            memcpy(&previous_image[offset], &cv_px[offset], (unsigned)width * sizeof(uint16_t));
+        }
+        lcd_blit((unsigned)left, (unsigned)top, (unsigned)width, STRIP_H, transfer_strip);
+    }
+    have_previous = 1;
+}
+
+void app_splash(void)
+{
+    lcd_fill(0, 0, SCREEN_W, SCREEN_H, RGB(246, 215, 167));
+}
+
+static void display_reset(void)
+{
+    paper_palette();
+    have_previous = 0;
+    frame_pending = 1;
+    last_step = UINT32_MAX;
+    shown_serial = note_serial;
+    hit_at = teach_ok_at = swap_at = card_at = meter_at = 0;
+    card_text = meter_label = NULL;
+    memset(key_at, 0, sizeof key_at);
+    memset(slot_at, 0, sizeof slot_at);
+    memset(bubbles, 0, sizeof bubbles);
+}
+
+static void display_frame(void)
+{
+    uint32_t now = plat_ms();
+    take_events(now);
+    uint32_t step = now / STEP_MS;
+    if (!frame_pending && step == last_step)
+        return;
+    frame_pending = 0;
+    last_step = step;
+    paper_step = step;
+    shape_serial = 0;
+    top.word = NULL;
+    float t = (float)(now % 3600000u) * .001f;
+    int night = bank == BANK_SONGS || knob_night > 50;
+    cv_begin(SCREEN_W, SCREEN_H, night ? paper_rgb[C_BGN] : paper_rgb[C_BG]);
+    switch (bank) {
+    case BANK_ANIMALS: stage_animals(now, t); break;
+    case BANK_INSTRUMENTS: stage_instruments(now, t); break;
+    case BANK_DRUMS: stage_drums(now, t); break;
+    default: stage_songs(now, t); break;
+    }
+    effects(now, t);
+    cards(now);
+    present_display();
+}
