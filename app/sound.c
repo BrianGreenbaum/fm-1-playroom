@@ -20,7 +20,7 @@ enum { TOY_NONE, TOY_BOING, TOY_SPARKLE, TOY_SIREN, TOY_WHOOSH, TOY_PARTY, TOY_P
 #include "samples_gen.h"
 
 typedef struct {
-    uint8_t on, gate, kind, idx, owner, choke, slot, cut;
+    uint8_t on, gate, kind, idx, owner, choke, slot, cut, held_off;
     float t, vel, freq, rel;
     float ph[3];
     float lp, lp2, aux;
@@ -258,11 +258,18 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
     ++note_serial;
 }
 
+/* A quick tap still gets a whole note: a key let go early is held until the note is this old. */
+#define MIN_NOTE_S .5f
+
 static void sound_note_off(int owner)
 {
     for (unsigned i = 0; i < VOICE_COUNT; ++i)
-        if (voices[i].on && voices[i].owner == owner)
-            voices[i].gate = 0;
+        if (voices[i].on && voices[i].owner == owner) {
+            if (voices[i].t < MIN_NOTE_S && owner != SONG_OWNER)
+                voices[i].held_off = 1;
+            else
+                voices[i].gate = 0;
+        }
 }
 
 static void toy_start(int kind)
@@ -324,6 +331,10 @@ static float release_step(float seconds) { return fm_expf(-6.9f * INV_RATE / sec
 static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
 {
     /* Silly: every note swoops up into place like a cartoon, more the further the knob is turned */
+    if (v->held_off && v->t >= MIN_NOTE_S) {
+        v->held_off = 0;
+        v->gate = 0;
+    }
     if (knob_silly)
         vib *= fm_exp2f(-(float)knob_silly * .08f * fm_expf(-v->t * 12.0f) * (1.0f / 12.0f));
     float t = v->t, dt0 = v->freq * INV_RATE * vib;
@@ -378,7 +389,7 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 float a = fm_minf(1.0f, t * 8.0f) * (.85f + .15f * fm_sin_turns(t * 1.3f));
                 out = (v->lp2 + frand() * .03f) * a * .75f;
                 if (!v->gate)
-                    rel *= release_step(.18f);
+                    rel *= release_step(.35f);
                 break;
             }
             case INST_XYLO: {
@@ -401,7 +412,7 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 float a = fm_minf(1.0f, t * 14.0f);
                 out = (s + .1f * fm_sin_turns(2.0f * v->ph[0]) + v->lp * (.35f + 1.2f * fm_expf(-t * 18.0f))) * a * .7f;
                 if (!v->gate)
-                    rel *= release_step(.1f);
+                    rel *= release_step(.25f);
                 break;
             }
             case INST_TRUMPET: {
@@ -413,7 +424,7 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 v->lp2 += cut * (v->lp - v->lp2);
                 out = v->lp2 * a * .8f;
                 if (!v->gate)
-                    rel *= release_step(.09f);
+                    rel *= release_step(.2f);
                 break;
             }
             default: {   /* music box */

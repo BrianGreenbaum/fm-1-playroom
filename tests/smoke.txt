@@ -25,6 +25,15 @@ turn PRESET 1
 expect bank 1
 turn ALGO 2
 expect item 2
+# A quick tap on the violin still plays a whole note, then fades.
+turn ALGO 1
+expect item 3
+wait 1500
+tapkey 7 100
+wait 300
+expect voices 1
+wait 1500
+expect voices 0
 turn PRESET 1
 expect bank 2
 turn PRESET 1
