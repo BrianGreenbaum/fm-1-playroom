@@ -18,13 +18,13 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 | Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet, music box, saxophone, bass, electric guitar and clarinet. The sax is breathy and honky with a wide vibrato, the trumpet bright and buzzy, the clarinet hollow and woody. The piano has two detuned strings and a felt hammer, the violin two bowed strings, the trumpet and flute a late vibrato, and everything plays in a small room reverb. |
 | Drums | Only the lit keys play drums: C, D, E, F and G, twice an octave apart, one drum each. Kits: toy drums (bass, snare, deep boom tom, bright pop tom, cymbal), bongos, pots and pans, body band, rock drums (kick, snare, hi-hat, tom, crash), marching band (bass drum, snare, rim click, cymbal, triangle), steel drum, and Latin drums (deep tumba, high conga slap, cowbell, shaker, tambourine). |
 | Vehicles | Car (beep beep horn), train (steam whistle), fire truck (siren), plane (fly-by), boat (foghorn), bike (bell), tractor (putt-putt engine that thumps faster on higher keys) and rocket (blast off). Every key plays the sound at its own pitch, so songs work on vehicles too. |
-| Songs | Twinkle Twinkle, Mary's Lamb, Old MacDonald, Row Your Boat, Happy Birthday, London Bridge, Frère Jacques and Itsy Bitsy Spider. |
+| Play Along | Twinkle Twinkle, Mary's Lamb, Old MacDonald, Row Your Boat, Happy Birthday, London Bridge, Frère Jacques and Itsy Bitsy Spider. |
 
-## Songs and teaching
+## Play Along and teaching
 
 Turn **SELECT** to choose a song. Press **PLAY** and Playroom sings it, lighting the current key brightly and the next one dimly. Change the sound with PRESETS or ALGORITHM and the song carries on in the new sound. Press PLAY again to stop.
 
-In the Songs bank, each song has its own picture (a star, a schoolhouse, a barn, a rowing boat, a cake, a bridge, a bell and a spider), none of them a character from the other banks. With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. The top corner shows the sound the song plays in (pick it with ALGORITHM). Finishing the whole song throws a party.
+In the Play Along bank, each song has its own picture (a star, a schoolhouse, a barn, a rowing boat, a cake, a bridge, a bell and a spider), none of them a character from the other banks. With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. The top corner shows the sound the song plays in (pick it with ALGORITHM). Finishing the whole song throws a party.
 
 ## Knobs and buttons
 
@@ -32,15 +32,15 @@ In the Songs bank, each song has its own picture (a star, a schoolhouse, a barn,
 | --- | --- |
 | K1 | Size. Bigger characters with lower voices, smaller with higher, in whole semitones. |
 | K2 | Silly. A little: notes swoop into place, voices wobble and things sway. Past a quarter: googly eyes (instruments too), a burst on every note (confetti for animals and songs, hearts for instruments, stars for drums, a rainbow trail for vehicles) and a tremolo. Past 40: a wah-wah sweep. Past halfway: fuzz, and each bank's own trick (animals turn like paper dolls, instruments go to jelly, drums jump off the floor, vehicles pop wheelies, song pictures spin). Past 60: a crunchy robot voice; past 80: an alien ring-modulator. |
-| K3 | Weather: one click per weather, sunny, rainy, snowy, sunset and night. It applies on the Songs screen too. Sunny is bright and the characters hop happily. Rainy brings grey clouds, rain, puddles, an umbrella and a soft rain patter. Snowy turns the ground white with falling flakes; characters shiver and the sound goes soft and muffled. Sunset is warm and orange. Night has the moon and stars, sleepy eyes, a little echo and crickets. Weather sounds play only for a few seconds after you play. |
+| K3 | Weather: one click per weather, sunny, rainy, snowy, sunset and night. It applies on the Play Along screen too. Sunny is bright and the characters hop happily. Rainy brings grey clouds, rain, puddles, an umbrella and a soft rain patter. Snowy turns the ground white with falling flakes; characters shiver and the sound goes soft and muffled. Sunset is warm and orange. Night has the moon and stars, sleepy eyes, a little echo and crickets. Weather sounds play only for a few seconds after you play. |
 | K4 | Echo. Repeats each note, and the art bounces again. |
 | FX, SEL, ENV, LFO, EDIT | Boing, pop, whoosh, siren and honk. |
 | GLO | Party. |
 | HOME | Nap time (silent). |
 | ARP | Chord mode on or off (ARP lights while on). Every key plays a chord that fits the white keys: the note plus the third and fifth up the C major scale, so any key sounds good. Black keys play a major chord. |
 | SAVE, SEQ, REC | Ta-da, drum roll and zap. |
-| OCT−, OCT+ | Move the keys down or up an octave, two each way. The lit button shows the keys are shifted. Songs and teaching are not affected. |
-| PLAY | Play along with the selected song: a soft drum beat and a bass that follows the chords start in time, the tune plays quietly as a guide in the current sound, and the keys light up in time for her to play the melody. Hitting the right key on time makes the picture bounce. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
+| OCT−, OCT+ | Move the keys down or up an octave, two each way. The lit button shows the keys are shifted. Play Along songs and teaching are not affected. |
+| PLAY | Sing the selected song in the current sound. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
 
 Mashing six keys at once starts a party. After a minute without input, the character takes a quiet nap, with Zz on the screen. After two more minutes asleep it goes into a deep nap: the backlight drops to its lowest level (the FM-1 cannot turn the screen fully off), every light goes dark and the screen stops redrawing. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
 

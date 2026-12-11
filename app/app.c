@@ -9,7 +9,7 @@
 #include "sound.c"
 
 enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_SONGS, BANK_COUNT };
-static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES", "SONGS"};
+static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES", "PLAY ALONG"};
 static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, VEH_COUNT, 8};
 
 /* The Songs bank's singers. */
@@ -165,11 +165,8 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
         sound_note_on(CHORD_OWNER + 30 + (int)key, kind, idx, note + 12 * octave + fifth, v * .7f, 0);
     }
     int playing = song_playing;
-    int sung = playing ? song_note(&songs[song_index], song_pos) : -1;
     plat_unlock(lock);
     hit_key(key, now);
-    if (playing && note == sung)
-        teach_ok_at = now;                /* playing along: the right key in time gets a happy bump */
     if (bank == BANK_SONGS && !playing) {
         const Song *s = &songs[song];
         if (note == song_note(s, teach_pos)) {

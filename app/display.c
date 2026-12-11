@@ -637,7 +637,7 @@ static void stage_songs(uint32_t now, float t)
     unsigned n = 6;
     while (*nn && n < sizeof line - 1u) line[n++] = *nn++;
     line[n] = 0;
-    text_center(120, 140, &FONT_B, line, playing ? C_YELLOW : C_LIGHT);   /* yellow while playing along in time */
+    text_center(120, 140, &FONT_B, playing ? "LISTEN..." : line, C_LIGHT);
 }
 
 static void take_events(uint32_t now)
