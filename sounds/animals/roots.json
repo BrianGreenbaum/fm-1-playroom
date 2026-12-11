@@ -1,0 +1,70 @@
+{
+ "bird": {
+  "root": null,
+  "voiced": 0.35
+ },
+ "cat": {
+  "root": 75.57,
+  "voiced": 1.0
+ },
+ "chick": {
+  "root": 97.27,
+  "voiced": 0.87
+ },
+ "cow": {
+  "root": 54.57,
+  "voiced": 0.84
+ },
+ "dog": {
+  "root": null,
+  "voiced": 0.33
+ },
+ "donkey": {
+  "root": 64.64,
+  "voiced": 0.85
+ },
+ "duck": {
+  "root": null,
+  "voiced": 0.43
+ },
+ "elephant": {
+  "root": 74.95,
+  "voiced": 0.98
+ },
+ "frog": {
+  "root": 96.22,
+  "voiced": 1.0
+ },
+ "goat": {
+  "root": null,
+  "voiced": 0.02
+ },
+ "horse": {
+  "root": 94.04,
+  "voiced": 0.64
+ },
+ "lion": {
+  "root": 57.05,
+  "voiced": 0.61
+ },
+ "owl": {
+  "root": 72.58,
+  "voiced": 1.0
+ },
+ "pig": {
+  "root": null,
+  "voiced": 0.0
+ },
+ "pig_alt": {
+  "root": null,
+  "voiced": 0.0
+ },
+ "rooster": {
+  "root": 78.93,
+  "voiced": 0.63
+ },
+ "sheep": {
+  "root": 55.1,
+  "voiced": 0.88
+ }
+}

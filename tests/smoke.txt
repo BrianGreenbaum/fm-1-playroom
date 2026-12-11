@@ -4,11 +4,20 @@ expect canvas_cuts 0
 expect bank 0
 expect item 0
 expect size 50
-expect night 20
+expect night 30
 # An animal key sounds and counts a note.
 tapkey 7 100
 wait 200
 expect notes 1
+# A new animal note cuts the last call short, so runs sound like a tune.
+key 7 down
+wait 100
+key 10 down
+wait 100
+expect voices 1
+key 7 up
+key 10 up
+wait 1500
 # ALGORITHM picks the next animal, PRESET the next bank.
 turn ALGO 1
 expect item 1
@@ -28,7 +37,7 @@ expect size 58
 turn K2 3
 expect silly 12
 turn K3 -5
-expect night 0
+expect night 10
 turn K4 1
 expect echo 4
 # Toy buttons.
@@ -66,6 +75,14 @@ expect playing 1
 turn SELECT 1
 expect song 1
 expect playing 1
+# Changing the sound keeps the song going in the new sound.
+turn PRESET 1
+expect bank 0
+expect playing 1
+turn ALGO 1
+expect playing 1
+turn PRESET -1
+expect bank 3
 tap PLAY
 wait 100
 expect playing 0

@@ -266,7 +266,7 @@ static void kit_piece(const Xf *t, int kit, int slot, float e, float time)
             float tri[6] = {0, -26, 24, 18, -24, 18};
             poly(&p, tri, 3, C_GREY, 1);
             float hole[6] = {0, -14, 14, 12, -14, 12};
-            poly(&p, hole, 3, night_mode ? C_BGN : C_BG, 0);
+            poly(&p, hole, 3, C_BG, 0);
         }
         break;
     case KIT_RAIN:

@@ -20,7 +20,7 @@ enum { TOY_NONE, TOY_BOING, TOY_SPARKLE, TOY_SIREN, TOY_WHOOSH, TOY_PARTY, TOY_P
 #include "samples_gen.h"
 
 typedef struct {
-    uint8_t on, gate, kind, idx, owner, choke, slot;
+    uint8_t on, gate, kind, idx, owner, choke, slot, cut;
     float t, vel, freq, rel;
     float ph[3];
     float lp, lp2, aux;
@@ -113,7 +113,7 @@ static float echo_in, echo_feedback, echo_wet, warm_lp_l, warm_coeff = 1, vib_ph
 static float block_mix[APP_BLOCK];
 
 /* Read by the render, written by the panel. */
-static volatile uint8_t knob_size = 50, knob_silly, knob_night = 20, knob_echo;
+static volatile uint8_t knob_size = 50, knob_silly, knob_night = 30, knob_echo;
 
 /* Note events for the picture, filled by both the keys and the song player. */
 typedef struct { uint8_t note, key, song; } NoteEvent;
@@ -141,7 +141,8 @@ static float clip(float x)
 }
 
 static float note_hz(float note) { return 440.0f * fm_exp2f((note - 69.0f) * (1.0f / 12.0f)); }
-static float size_semis(void) { return ((float)50 - (float)knob_size) * .1f; }
+/* whole semitones only, so every key stays in tune: -5 (big) .. +5 (small) */
+static float size_semis(void) { return fm_floorf(((float)50 - (float)knob_size) * .1f + .5f); }
 
 static void sound_kill(void)
 {
@@ -211,6 +212,12 @@ static void ks_pluck(Voice *v, unsigned index, float bright)
 /* Start a sound. kind/idx name the source; note is MIDI; owner is the key (0..26) or the song. */
 static void sound_note_on(int owner, int kind, int idx, int note, float velocity, int choke)
 {
+    if (kind == SRC_ANIMAL)            /* one animal sings at a time: the last call fades out fast, so runs sound like a tune */
+        for (unsigned i = 0; i < VOICE_COUNT; ++i)
+            if (voices[i].on && voices[i].kind == SRC_ANIMAL) {
+                voices[i].cut = 1;
+                voices[i].owner = 255;
+            }
     Voice *v = voice_for(owner);
     unsigned index = (unsigned)(v - voices);
     float semis = size_semis();
@@ -221,7 +228,8 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
         int black = owner < NKEYS && ((0x252A52Au >> owner) & 1u);
         v->smp = black ? animal_alt_samples[idx] : animal_samples[idx];
         v->len = black ? animal_alt_lengths[idx] : animal_lengths[idx];
-        v->rate = 11025.0f * INV_RATE * fm_exp2f(((float)note - 66.0f + semis) * (1.0f / 12.0f));
+        float shift = black ? animal_alt_shift[idx] : animal_shift[idx];
+        v->rate = 11025.0f * INV_RATE * fm_exp2f(((float)note - 66.0f - shift + semis) * (1.0f / 12.0f));
     } else if (kind == SRC_INST) {
         if (idx == INST_GUITAR)
             ks_pluck(v, index, .45f);
@@ -315,6 +323,9 @@ static float release_step(float seconds) { return fm_expf(-6.9f * INV_RATE / sec
 
 static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
 {
+    /* Silly: every note swoops up into place like a cartoon, more the further the knob is turned */
+    if (knob_silly)
+        vib *= fm_exp2f(-(float)knob_silly * .08f * fm_expf(-v->t * 12.0f) * (1.0f / 12.0f));
     float t = v->t, dt0 = v->freq * INV_RATE * vib;
     float rel = v->rel, vel = v->vel;
     for (unsigned n = 0; n < frames; ++n) {
@@ -324,7 +335,9 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
             v->pos += v->rate * vib;
             if ((uint32_t)v->pos + 1u >= v->len)
                 v->on = 0;
-            if (!v->gate && v->choke)
+            if (v->cut)
+                rel *= .9945f;              /* about 30 ms to silence */
+            else if (!v->gate && v->choke)
                 rel *= .9991f;
         } else if (v->kind == SRC_INST) {
             float dt = dt0;
@@ -651,12 +664,18 @@ static void song_tick(unsigned frames)
     song_trigger();
 }
 
-static void song_start(int kind, int idx)
+/* who sings the song: the current sound; drum kits sing on the steel drum (or the animal kit) */
+static void song_set_source(int kind, int idx)
 {
     song_source_kind = kind;
     song_source_idx = idx;
     if (kind == SRC_DRUM && idx != KIT_ANIMAL)
         song_source_idx = KIT_STEEL;
+}
+
+static void song_start(int kind, int idx)
+{
+    song_set_source(kind, idx);
     song_pos = 0;
     song_playing = 1;
     song_trigger();
@@ -680,12 +699,12 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 {
     sound_midi();
     song_tick(frames);
-    vib_phase += (float)frames * INV_RATE * 6.0f;
+    vib_phase += (float)frames * INV_RATE * 5.0f;
     if (vib_phase >= 1.0f)
         vib_phase -= 1.0f;
     float silly = (float)knob_silly * .01f;
-    float vib = fm_exp2f(fm_sin_turns(vib_phase) * silly * .07f);
-    float night = (float)knob_night * .01f;
+    float vib = fm_exp2f(fm_sin_turns(vib_phase) * silly * .12f);   /* up to about 1.5 semitones of wobble */
+    float night = fm_clampf(((float)knob_night - 50.0f) * .02f, 0, 1.0f);   /* warm and soft from sunset on */
     float cutoff = 14000.0f - 11000.0f * night;
     warm_coeff = 1.0f - fm_expf(-6.2831853f * cutoff * INV_RATE);
     float echo = (float)knob_echo * .01f;
