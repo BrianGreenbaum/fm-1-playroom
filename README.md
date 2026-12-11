@@ -37,9 +37,10 @@ In the Songs bank, each song has its own picture (a star, a schoolhouse, a barn,
 | FX, SEL, ENV, LFO, EDIT | Boing, pop, whoosh, siren and honk. |
 | GLO | Party. |
 | HOME | Nap time (silent). |
-| SAVE, ARP, SEQ, REC | Ta-da, sparkle, drum roll and zap. |
+| ARP | Chord mode on or off (ARP lights while on). Every key plays a chord that fits the white keys: the note plus the third and fifth up the C major scale, so any key sounds good. Black keys play a major chord. |
+| SAVE, SEQ, REC | Ta-da, drum roll and zap. |
 | OCT−, OCT+ | Move the keys down or up an octave, two each way. The lit button shows the keys are shifted. Songs and teaching are not affected. |
-| PLAY | Sing the selected song in the current sound. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
+| PLAY | Play along with the selected song: a soft drum beat and a bass that follows the chords start in time, the tune plays quietly as a guide in the current sound, and the keys light up in time for her to play the melody. Hitting the right key on time makes the picture bounce. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
 
 Mashing six keys at once starts a party. After a minute without input, the character takes a quiet nap, with Zz on the screen. After two more minutes asleep it goes into a deep nap: the backlight drops to its lowest level (the FM-1 cannot turn the screen fully off), every light goes dark and the screen stops redrawing. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
 

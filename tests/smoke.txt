@@ -157,6 +157,16 @@ tap OCT-
 expect octave -1
 tap OCT+
 expect octave 0
+# ARP turns chord mode on: each key plays three notes.
+tap ARP
+expect chords 1
+wait 3000
+tapkey 7 100
+wait 50
+expect voices 3
+wait 3000
+tap ARP
+expect chords 0
 # Toy buttons.
 tap FX
 expect toys 1

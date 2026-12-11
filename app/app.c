@@ -25,7 +25,7 @@ static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST
 
 static uint8_t bank, items[BANK_COUNT], song;
 static unsigned teach_pos;
-static int octave;                     /* OCT- and OCT+: -2 .. +2 octaves for the panel keys */
+static int octave, chord_mode;          /* chord_mode: ARP makes every key play a chord */                     /* OCT- and OCT+: -2 .. +2 octaves for the panel keys */
 static uint32_t select_at;             /* last SELECT turn: PLAY blinks to say "press me" */
 static const char *const octave_names[5] = {"LOW LOW", "LOW", "MIDDLE", "HIGH", "HIGH HIGH"};
 static uint32_t panel_buttons, panel_keys;
@@ -68,6 +68,7 @@ void app_init(void)
     song = 0;
     teach_pos = 0;
     octave = 0;
+    chord_mode = 0;
     select_at = 0;
     knob_size = 50;
     knob_silly = 0;
@@ -151,9 +152,24 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
     float v = .45f + .55f * (float)velocity / 127.0f;
     uint32_t lock = plat_lock();
     sound_note_on((int)key, kind, idx, note + 12 * octave, v, 0);
+    if (chord_mode && kind != SRC_DRUM) {
+        /* a chord that always fits the C major keys: the 3rd and 5th up the white-key scale; black keys get a major chord */
+        static const int8_t scale[7] = {0, 2, 4, 5, 7, 9, 11};
+        int pc = note % 12, third = 4, fifth = 7;
+        for (int i = 0; i < 7; ++i)
+            if (scale[i] == pc) {
+                third = (scale[(i + 2) % 7] - pc + 12) % 12;
+                fifth = (scale[(i + 4) % 7] - pc + 12) % 12;
+            }
+        sound_note_on(CHORD_OWNER + (int)key, kind, idx, note + 12 * octave + third, v * .7f, 0);
+        sound_note_on(CHORD_OWNER + 30 + (int)key, kind, idx, note + 12 * octave + fifth, v * .7f, 0);
+    }
     int playing = song_playing;
+    int sung = playing ? song_note(&songs[song_index], song_pos) : -1;
     plat_unlock(lock);
     hit_key(key, now);
+    if (playing && note == sung)
+        teach_ok_at = now;                /* playing along: the right key in time gets a happy bump */
     if (bank == BANK_SONGS && !playing) {
         const Song *s = &songs[song];
         if (note == song_note(s, teach_pos)) {
@@ -287,6 +303,7 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
     uint32_t toys_lit = buttons & ~(1u << B_PLAY);
     if (octave < 0) toys_lit |= 1u << B_OCTDN;      /* a lit OCT button says the keys are shifted */
     if (octave > 0) toys_lit |= 1u << B_OCTUP;
+    if (chord_mode) toys_lit |= 1u << B_ARP;        /* a lit ARP says chords are on */
     uint32_t button_dim = (((1u << NB) - 1u) & ~(1u << B_PLAY)) | LED_PLAY_GREEN;
     if (sleeping)
         button_dim = 0;
@@ -382,6 +399,12 @@ static void panel_input(void)
             toggle_song(now);
         } else if (i == B_OCTDN || i == B_OCTUP) {
             shift_octave(i == B_OCTUP ? 1 : -1, now);
+        } else if (i == B_ARP) {
+            wake_up(now);
+            chord_mode = !chord_mode;
+            show_card(chord_mode ? "CHORDS ON" : "CHORDS OFF", CARD_ITEM, now);
+            app_say(chord_mode ? "CHORDS ON" : "CHORDS OFF", NULL);
+            frame_pending = 1;
         } else {
             press_toy(i, now);
         }
@@ -399,6 +422,8 @@ static void panel_input(void)
         } else {
             uint32_t lock = plat_lock();
             sound_note_off((int)i);
+            sound_note_off(CHORD_OWNER + (int)i);
+            sound_note_off(CHORD_OWNER + 30 + (int)i);
             plat_unlock(lock);
         }
     }
@@ -457,6 +482,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "playing_song")) *got = (int)song_index;
     else if (!strcmp(what, "teach")) *got = (int)teach_pos;
     else if (!strcmp(what, "octave")) *got = octave;
+    else if (!strcmp(what, "chords")) *got = chord_mode;
     else if (!strcmp(what, "sleeping")) *got = sleeping + deep_sleep;
     else if (!strcmp(what, "party")) *got = party_at && now - party_at < PARTY_MS;
     else if (!strcmp(what, "size")) *got = knob_size;
