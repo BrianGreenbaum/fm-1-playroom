@@ -191,13 +191,18 @@ static void effects(uint32_t now, float t)
     float silly = (float)knob_silly * .01f, ha = age_s(hit_at, now);
     if (silly > .25f && ha < 1.0f && !sleeping) {
         static const uint8_t bits[5] = {C_PINK, C_YELLOW, C_BLUE, C_GREEN, C_PURPLE};
-        unsigned count = 4u + (unsigned)(silly * 14.0f);
+        unsigned count = bank == BANK_VEHICLES ? 0u : 4u + (unsigned)(silly * 14.0f);   /* vehicles leave a rainbow instead */
         for (unsigned i = 0; i < count; ++i) {
             uint32_t h = (hit_count * 131u + i) * 2654435761u;
             float ang = (float)(h >> 8 & 255u) * (1.0f / 256.0f), sp = 70.0f + (float)(h >> 16 & 63u) * 2.0f;
             float x = 120.0f + fm_sin_turns(ang + .25f) * sp * ha, y = 120.0f + fm_sin_turns(ang) * sp * ha * .8f + 120.0f * ha * ha;
             Xf c = xf(x, y, 1.0f - ha * .6f, 1.0f - ha * .6f, ha * 9.0f + (float)i);
-            if (i % 3u == 0)
+            if (bank == BANK_INSTRUMENTS) {           /* hearts fly out of instruments */
+                circle(&c, -2.5f, -1.5f, 3.2f, bits[i % 5u], 0);
+                circle(&c, 2.5f, -1.5f, 3.2f, bits[i % 5u], 0);
+                const float tip[6] = {-5.5f, -.5f, 5.5f, -.5f, 0, 6};
+                poly(&c, tip, 3, bits[i % 5u], 0);
+            } else if (bank == BANK_DRUMS || i % 3u == 0)
                 star_shape(&c, 0, 0, 6, 2.5f, 5, 0, bits[i % 5u], 0);
             else
                 rounded(&c, -4, -2.5f, 8, 5, 1, bits[i % 5u], 0);
@@ -358,14 +363,34 @@ static Motion motion(uint32_t now, float t)
     /* Silly: a wobble that grows with the knob, a cartoon spin on every other note past halfway */
     m.rot += fm_sin_turns(t * .9f) * .28f * silly;
     m.sq += fm_sin_turns(t * 1.3f) * .14f * silly;
-    if (silly > .5f && (hit_count & 1u) && a < .5f) {
-        float s = a / .5f;
-        m.flip = fm_cosf(6.2831853f * s * s * (3.0f - 2.0f * s));   /* turns round like a paper doll */
-        m.lift += bounce_lift(a) * .6f;
+    /* and each kind of thing gets its own silly trick past halfway */
+    if (silly > .5f && a < .6f) {
+        float s = fm_minf(a / .5f, 1.0f), ease = s * s * (3.0f - 2.0f * s), fade = 1.0f - a / .6f, k = (silly - .5f) * 2.0f;
+        switch (bank) {
+        case BANK_ANIMALS:                        /* turns round like a paper doll */
+            if (hit_count & 1u) {
+                m.flip = fm_cosf(6.2831853f * ease);
+                m.lift += bounce_lift(a) * .6f;
+            }
+            break;
+        case BANK_INSTRUMENTS:                    /* goes to jelly */
+            m.sq += fm_sin_turns(a * 7.0f) * .3f * fade * (.4f + .6f * k);
+            break;
+        case BANK_VEHICLES:                       /* pops a wheelie and hops */
+            m.rot -= .35f * fade * (.4f + .6f * k);
+            m.lift += bounce_lift(a * .8f) * 1.6f;
+            break;
+        case BANK_SONGS:                          /* the picture spins right round */
+            if (hit_count & 1u)
+                m.rot += 6.2831853f * ease;
+            break;
+        default:
+            break;
+        }
     }
     m.sq += sleeping ? .03f * fm_sin_turns(t * .25f) : .015f * fm_sin_turns(t * .4f);
     /* the cast feels the weather: a happy hop in the sun, a shiver in the snow, slow and sleepy at night */
-    if (!sleeping && a > 1.0f && bank != BANK_SONGS) {
+    if (!sleeping && a > 1.0f) {
         float hop = t - 2.8f * fm_floorf(t / 2.8f);
         m.lift += bounce_lift(hop) * .35f * wx_w[WX_SUN];
         m.dx += jitter(paper_step * 17u) * 3.0f * wx_w[WX_SNOW];
@@ -379,7 +404,7 @@ static Pose pose_now(uint32_t now, float t, const Motion *m)
 {
     Pose p = {.t = t, .mouth = m->mouth, .black = hit_black};
     p.eyes_shut = sleeping || fm_fabsf(t - 3.4f * fm_floorf(t / 3.4f)) < .13f;
-    p.sleepy = bank != BANK_SONGS && wx_w[WX_NIGHT] > .5f;
+    p.sleepy = wx_w[WX_NIGHT] > .5f;
     p.googly = knob_silly > 25 ? (float)(knob_silly - 25) * (1.0f / 75.0f) : 0;
     (void)now;
     return p;
@@ -464,6 +489,11 @@ static void stage_instruments(uint32_t now, float t)
     float s = m.scale * .95f;
     Xf obj = xf(120, 138.0f - m.lift * .7f, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot);
     draw_instrument(&obj, items[BANK_INSTRUMENTS], bars, any, held, t);
+    Pose p = pose_now(now, t, &m);
+    if (p.googly > 0) {                           /* silly: the instrument comes alive with stick-on googly eyes */
+        Xf e = xf_child(&obj, 0, -6, 0);
+        eyes(&e, -16, 16, 0, 6, &p);
+    }
     music_bubbles(now);
 }
 
@@ -488,6 +518,12 @@ static void stage_vehicles(uint32_t now, float t)
     if (idx == VEH_ROCKET) lift += any * 40.0f;                 /* the rocket rises on its flame */
     if (idx == VEH_PLANE) lift += 60.0f;                        /* the plane flies */
     float base = idx == VEH_BOAT ? 196.0f : 194.0f;
+    if (knob_silly > 25 && any > .05f) {         /* silly: a rainbow trail behind it */
+        static const uint8_t bow[5] = {C_RED, C_ORANGE, C_YELLOW, C_GREEN, C_BLUE};
+        float y0 = base - 50.0f * s - lift - 20.0f * s;
+        for (int i = 0; i < 5; ++i)
+            stroke(&screen, 120.0f + 70.0f * s, y0 + (float)i * 7.0f * s, 250, y0 + (float)i * 7.0f * s + 10.0f, 7.0f * s, bow[i]);
+    }
     Xf body = xf(120 + m.dx - any * 10.0f, base - 50.0f * s - lift, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot * .5f);
     draw_vehicle(&body, idx, any, t, &p);
     if (a < .9f && !sleeping && !item_card_up(now))
@@ -523,8 +559,11 @@ static void stage_drums(uint32_t now, float t)
 
 static void stage_songs(uint32_t now, float t)
 {
-    set_daylight(100);
-    sky(now, 1);
+    set_daylight(knob_night);
+    sky(now, 0);
+    Xf screen = xf(0, 0, 1, 1, 0);
+    paper_still = 1;
+    rounded(&screen, -10, 130, 260, 124, 16, C_GRN, 0);   /* a panel for the keys and words, readable in any weather */
     paper_still = 0;
     Motion m = motion(now, t);
     Pose p = pose_now(now, t, &m);
@@ -536,9 +575,34 @@ static void stage_songs(uint32_t now, float t)
     float ok = fm_minf(age_s(teach_ok_at, now), age_s(hit_at, now));
     float bump = ok < .5f ? fm_sin_turns(ok / .5f * .5f) : 0;
     float sz = m.scale * (1.0f + .12f * bump);
-    Xf star = xf(120, 86.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq) * m.flip, sz * (1.0f - m.sq), 0);
+    Xf star = xf(120 + m.dx, 86.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq) * m.flip, sz * (1.0f - m.sq), 0);
     draw_song_picture(&star, (int)index, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
-    Xf screen = xf(0, 0, 1, 1, 0);
+    /* the sound the song will play in: a small picture and its name in the top corner */
+    {
+        int kind, idx;
+        current_source(&kind, &idx);
+        float bob = fm_sin_turns(t * .5f) * 2.0f;
+        Pose ps = p;
+        ps.mouth = 0;
+        if (kind == SRC_ANIMAL) {
+            Xf a = xf(28, 64 + bob, .3f, .3f, 0);
+            draw_animal(&a, idx, &ps);
+        } else if (kind == SRC_INST) {
+            float zero[8] = {0};
+            Xf a = xf(28, 46 + bob, .2f, .2f, 0);
+            draw_instrument(&a, idx, zero, 0, 0, t);
+        } else if (kind == SRC_VEHICLE) {
+            Xf a = xf(28, 46 + bob, .22f, .22f, 0);
+            draw_vehicle(&a, idx, 0, t, &ps);
+        } else {
+            float zero[NKEYS] = {0};
+            Xf a = xf(28, 46 + bob, .2f, .2f, 0);
+            draw_kit(&a, idx, zero, zero, t);
+        }
+        const char *nm = kind == SRC_ANIMAL ? animal_names[idx] : kind == SRC_INST ? instrument_names[idx] :
+                         kind == SRC_VEHICLE ? vehicle_names[idx] : kit_names[idx];
+        cv_text(4, 4, &FONT_T, nm, paper_rgb[night_mode ? C_LIGHT : C_DARK]);
+    }
     paper_still = 1;
     /* a picture of the FM-1's own keys: the key to press (or being sung) is lit, the next one glows */
     int target = song_note(s, pos) - 53, next = playing ? song_note(s, pos + 1u) - 53 : -1;
@@ -669,7 +733,7 @@ static void display_frame(void)
     shape_serial = 0;
     top.word = NULL;
     float t = (float)(now % 3600000u) * .001f;
-    set_daylight(bank == BANK_SONGS ? 100 : knob_night);
+    set_daylight(knob_night);
     cv_begin(SCREEN_W, SCREEN_H, swap16(day_bg));
     switch (bank) {
     case BANK_ANIMALS: stage_animals(now, t); break;

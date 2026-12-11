@@ -120,25 +120,28 @@ wait 1500
 tapkey 7 100
 wait 600
 shot wx_sunny.png
-turn K3 5
+turn K3 1
 expect night 30
 wait 1500
 tapkey 9 100
 wait 600
 shot wx_rainy.png
-turn K3 5
+turn K3 1
 expect night 50
 wait 1500
 shot wx_snowy.png
-turn K3 5
+turn K3 1
 expect night 70
 wait 1500
 shot wx_sunset.png
-turn K3 5
+turn K3 1
 expect night 90
 wait 1500
 shot wx_night.png
-turn K3 -20
+turn K3 -1
+turn K3 -1
+turn K3 -1
+turn K3 -1
 expect night 10
 turn K4 1
 expect echo 4

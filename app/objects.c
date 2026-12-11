@@ -2,7 +2,7 @@
 
 static const char *const instrument_names[INST_COUNT] = {
     "PIANO", "GUITAR", "BANJO", "VIOLIN", "XYLOPHONE", "FLUTE", "TRUMPET", "MUSIC BOX",
-    "SAXOPHONE", "BASS", "ELECTRIC GUITAR",
+    "SAXOPHONE", "BASS", "ELECTRIC GUITAR", "CLARINET",
 };
 static const char *const kit_names[KIT_COUNT] = {
     "TOY DRUMS", "BONGOS", "POTS AND PANS", "BODY BAND", "ROCK DRUMS", "MARCHING BAND", "STEEL DRUM", "LATIN DRUMS",
@@ -157,6 +157,22 @@ static void draw_sax(const Xf *t, const float *bars, float any)
         circle(&x, 0, -70.0f + (float)i * 18.0f, bars[i] > .3f ? 7 : 5.5f, bars[i] > .3f ? C_LIGHT : C_CREAM, 0);
 }
 
+/* clarinet: a long black wooden tube held at a slant, silver keys, a flared bell */
+static void draw_clarinet(const Xf *t, const float *bars, float any)
+{
+    Xf c = xf_child(t, 0, 0, -.5f);
+    rounded(&c, -100, -9, 24, 18, 6, C_DGREY, 1);
+    rounded(&c, -80, -10, 160, 20, 8, C_DARK, 1);
+    const float bell[8] = {76, -10, 104, -26 - any * 4, 104, 26 + any * 4, 76, 10};
+    poly(&c, bell, 4, C_DARK, 1);
+    ellipse(&c, 104, 0, 6, 26 + any * 4, C_DGREY, 0);
+    for (int i = 0; i < 4; ++i)
+        rounded(&c, -66.0f + (float)i * 40.0f, -11, 6, 22, 2, C_GREY, 0);
+    for (int i = 0; i < 6; ++i)
+        circle(&c, -50.0f + (float)i * 22.0f, 0, 4.5f + bars[i] * 2.0f, bars[i] > .2f ? C_YELLOW : C_LIGHT, 0);
+    rounded(&c, -112, -4, 14, 8, 3, C_TAN, 0);
+}
+
 static void draw_musicbox(const Xf *t, float any, float time)
 {
     rounded(t, -80, 0, 160, 60, 8, C_PINK, 1);
@@ -189,6 +205,7 @@ static void draw_instrument(const Xf *t, int idx, const float *bars, float any, 
     case INST_SAX: draw_sax(t, bars, any); break;
     case INST_BASS: draw_electric(t, bars, 1, any); break;
     case INST_EGUITAR: draw_electric(t, bars, 0, any); break;
+    case INST_CLARINET: draw_clarinet(t, bars, any); break;
     default: draw_musicbox(t, any, time); break;
     }
 }
@@ -206,8 +223,10 @@ static void drum_body(const Xf *t, float cx, float cy, float w, float h, float e
 static void kit_piece(const Xf *t, int kit, int slot, float e, float time)
 {
     float x = kit_pos[slot][0], y = kit_pos[slot][1];
-    float wob = 0;
-    Xf p = xf_child(t, x, y - e * 6, wob);
+    /* silly: each drum jumps right off the floor and tips when it is hit */
+    float silly = knob_silly > 25 ? (float)(knob_silly - 25) * (1.0f / 75.0f) : 0;
+    float wob = silly * e * .35f * (slot & 1 ? 1.0f : -1.0f);
+    Xf p = xf_child(t, x, y - e * 6 * (1.0f + 5.0f * silly), wob);
     switch (kit) {
     case KIT_TOY:
         if (slot == 0) {
