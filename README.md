@@ -39,7 +39,7 @@ In the Songs bank with the song stopped, the next key of the tune blinks. Press 
 | OCT−, OCT+ | Slide whistle down and up. |
 | PLAY | Sing the selected song. |
 
-Mashing six keys at once starts a party. After a minute without input, the character takes a nap and snores. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
+Mashing six keys at once starts a party. After a minute without input, the character takes a nap and snores for about 12 seconds, then sleeps quietly. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
 
 ## Play it in the browser
 
