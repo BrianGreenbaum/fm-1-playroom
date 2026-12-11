@@ -396,27 +396,58 @@ static void draw_star(const Xf *t, float wiggle, const Pose *p)
 static void draw_song_picture(const Xf *t, int song_idx, float wiggle, const Pose *p)
 {
     switch (song_idx) {
-    case 1: case 2: {   /* Mary's lamb and Old MacDonald's cow: the animals stand on y = 0 */
-        Xf a = xf(t->x, t->y + 44.0f * t->sy, t->sx * .78f, t->sy * .78f, t->rot + wiggle * .5f);
-        draw_animal(&a, song_idx == 1 ? AN_SHEEP : AN_COW, p);
+    case 1: {           /* Mary's Lamb: the little red schoolhouse the lamb followed her to */
+        Xf s = xf_child(t, 0, 6, wiggle * .4f);
+        rounded(&s, -10, -78, 20, 26, 3, C_LIGHT, 1);
+        const float belfry[6] = {-15, -78, 15, -78, 0, -94};
+        poly(&s, belfry, 3, C_DGREY, 0);
+        circle(&s, wiggle * 20.0f, -66, 5, C_GOLD, 0);
+        const float roof[6] = {-60, -18, 60, -18, 0, -58};
+        poly(&s, roof, 3, C_DGREY, 1);
+        rounded(&s, -50, -20, 100, 56, 3, C_RED, 1);
+        rounded(&s, -12, 6, 24, 30, 3, C_BROWN, 0);
+        circle(&s, 6, 22, 2, C_GOLD, 0);
+        rounded(&s, -42, -10, 20, 18, 2, C_SKY2, 0);
+        rounded(&s, 22, -10, 20, 18, 2, C_SKY2, 0);
+        eyes(&s, -8, 8, -30, 3.5f, p);
+        mouth(&s, 0, -22, 8, p);
         break;
     }
-    case 3: {           /* a little sailing boat on two waves */
-        Xf s = xf_child(t, 0, 0, wiggle * 1.5f);
-        const float hull[8] = {-56, 4, 56, 4, 38, 32, -38, 32};
-        const float sail[6] = {4, -54, 4, -2, 46, -2};
-        const float jib[6] = {-4, -44, -4, -2, -34, -2};
-        stroke(&s, 0, 6, 0, -58, 4, C_WOOD);
-        poly(&s, sail, 3, C_LIGHT, 1);
-        poly(&s, jib, 3, C_CREAM, 1);
-        const float flag[6] = {0, -60, 0, -50, 14, -55};
-        poly(&s, flag, 3, C_RED, 0);
-        poly(&s, hull, 4, C_RED, 1);
-        rounded(&s, -56, 2, 112, 7, 3, C_LIGHT, 0);
-        eyes(&s, -14, 14, 17, 4, p);
-        mouth(&s, 0, 24, 10, p);
+    case 2: {           /* Old MacDonald's farm: a red barn and a silo */
+        Xf s = xf_child(t, 0, 6, wiggle * .4f);
+        rounded(&s, 34, -52, 30, 88, 12, C_GREY, 1);
+        rounded(&s, 34, -52, 30, 14, 12, C_DGREY, 0);
+        const float barn[10] = {-56, 36, -56, -14, -6, -54, 44, -14, 44, 36};
+        poly(&s, barn, 5, C_RED, 1);
+        const float trim[8] = {-60, -12, -6, -58, -6, -50, -60, -4};
+        poly(&s, trim, 4, C_LIGHT, 0);
+        const float trim2[8] = {-6, -58, 48, -12, 48, -4, -6, -50};
+        poly(&s, trim2, 4, C_LIGHT, 0);
+        rounded(&s, -30, 4, 36, 32, 2, C_LIGHT, 0);
+        rounded(&s, -27, 7, 30, 26, 1, C_RED, 0);
+        stroke(&s, -27, 7, 3, 33, 3, C_LIGHT);
+        stroke(&s, 3, 7, -27, 33, 3, C_LIGHT);
+        rounded(&s, -16, -30, 20, 16, 2, C_GOLD, 0);
+        eyes(&s, -18, 6, -8, 3.5f, p);
+        break;
+    }
+    case 3: {           /* Row Your Boat: a little wooden rowing boat with two oars */
+        Xf s = xf_child(t, 0, 6, wiggle * 1.2f);
+        float row = fm_sin_turns(p->t * .6f) * .35f;
+        const float hull[12] = {-62, -8, 62, -8, 56, 8, 36, 26, -36, 26, -56, 8};
+        poly(&s, hull, 6, C_WOOD, 1);
+        stroke(&s, -54, 4, 54, 4, 2.5f, C_BROWN);
+        stroke(&s, -42, 16, 42, 16, 2.5f, C_BROWN);
+        rounded(&s, -64, -12, 128, 7, 3, C_TAN, 0);
+        for (int side = -1; side <= 1; side += 2) {     /* oars out over the sides, dipping as they row */
+            Xf o = xf_child(&s, (float)side * 30.0f, -10, -(float)side * (1.15f + row));
+            stroke(&o, 0, -10, 0, 58, 4, C_BROWN);
+            ellipse(&o, 0, 60, 6, 12, C_BROWN, 1);
+        }
+        eyes(&s, -14, 14, 6, 4, p);
+        mouth(&s, 0, 15, 9, p);
         for (int i = 0; i < 3; ++i)
-            ellipse(t, -40.0f + (float)i * 40.0f + wiggle * 30.0f, 36, 22, 6, C_BLUE, 0);
+            ellipse(t, -40.0f + (float)i * 40.0f + wiggle * 30.0f, 40, 22, 6, C_BLUE, 0);
         break;
     }
     case 4: {           /* a birthday cake with one candle */

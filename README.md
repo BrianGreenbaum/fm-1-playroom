@@ -24,7 +24,7 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 
 Turn **SELECT** to choose a song. Press **PLAY** and Playroom sings it, lighting the current key brightly and the next one dimly. Change the sound with PRESETS or ALGORITHM and the song carries on in the new sound. Press PLAY again to stop.
 
-In the Songs bank, each song has its own picture (a star, a lamb, a cow, a boat, a cake, a bridge, a bell and a spider). With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. Finishing the whole song throws a party.
+In the Songs bank, each song has its own picture (a star, a schoolhouse, a barn, a rowing boat, a cake, a bridge, a bell and a spider), none of them a character from the other banks. With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. Finishing the whole song throws a party.
 
 ## Knobs and buttons
 
