@@ -69,7 +69,7 @@ void app_init(void)
     select_at = 0;
     knob_size = 50;
     knob_silly = 0;
-    knob_night = 30;
+    knob_night = 10;
     knob_echo = 0;
     panel_buttons = panel_keys = 0;
     sleeping = was_playing = 0;
@@ -361,7 +361,7 @@ static void panel_input(void)
     if (knob[1]) turn_knob(&knob_silly, knob[1], "SILLY", now);
     if (knob[2]) {
         int v = clamp((int)knob_night + knob[2] * 4, 0, 100);
-        turn_knob(&knob_night, knob[2], v < 18 ? "MORNING" : v < 46 ? "DAY" : v < 60 ? "AFTERNOON" : v < 74 ? "SUNSET" : v < 86 ? "EVENING" : "NIGHT", now);
+        turn_knob(&knob_night, knob[2], v < 20 ? "SUNNY" : v < 40 ? "RAINY" : v < 60 ? "SNOWY" : v < 80 ? "SUNSET" : "NIGHT", now);
     }
     if (knob[3]) turn_knob(&knob_echo, knob[3], "ECHO", now);
 

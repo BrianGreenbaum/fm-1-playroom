@@ -31,7 +31,7 @@ In the Songs bank, each song has its own picture (a star, a lamb, a cow, a boat,
 | --- | --- |
 | K1 | Size. Bigger characters with lower voices, smaller with higher, in whole semitones. |
 | K2 | Silly. A little: notes swoop into place, voices wobble and characters sway. Past a quarter: googly eyes, confetti on every note and a wah-wah tremolo. Past halfway: characters turn round like paper dolls. Past 60: a crunchy toy-robot voice. |
-| K3 | Time of day. Morning, day, afternoon, sunset, evening and night, with the sun crossing the sky. From sunset on the sound turns warm and soft. |
+| K3 | Weather: sunny, rainy, snowy, sunset and night, blending between them. Sunny is bright and the characters hop happily. Rainy brings grey clouds, rain, puddles, an umbrella and a soft rain patter. Snowy turns the ground white with falling flakes; characters shiver and the sound goes soft and muffled. Sunset is warm and orange. Night has the moon and stars, sleepy eyes, a little echo and crickets. Weather sounds play only for a few seconds after you play. |
 | K4 | Echo. Repeats each note, and the art bounces again. |
 | FX, SEL, ENV, LFO, EDIT | Boing, pop, whoosh, siren and honk. |
 | GLO | Party. |
