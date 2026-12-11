@@ -250,6 +250,8 @@ static int drum_key(int owner, int note)
 }
 
 /* Start a sound. kind/idx name the source; note is MIDI; owner is the key (0..26) or the song. */
+static float note_detune;   /* semitones added to the next sound_note_on, for friends */
+
 static void sound_note_on(int owner, int kind, int idx, int note, float velocity, int choke)
 {
     if (kind == SRC_DRUM && idx != KIT_STEEL && drum_key_slot[drum_key(owner, note)] < 0)
@@ -262,7 +264,7 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
             }
     Voice *v = voice_for(owner);
     unsigned index = (unsigned)(v - voices);
-    float semis = size_semis();
+    float semis = size_semis() + note_detune;
     *v = (Voice){.on = 1, .gate = 1, .kind = (uint8_t)kind, .idx = (uint8_t)idx, .owner = (uint16_t)owner,
                  .choke = (uint8_t)choke, .vel = velocity, .rel = 1, .serial = ++voice_serial};
     v->freq = note_hz((float)note + semis);
@@ -320,26 +322,24 @@ static void sound_note_off(int owner)
         }
 }
 
-/* Friends (K2): up to four friends sing each note just after it, one after another.
-   Animals' friends are other animals; everyone else's friends play an octave up, an octave down,
-   a fifth up and two octaves up. Drums' friends play the same drum, like a little flam. */
+/* Friends (K2): up to four more of the same sound sing each note with you, like a little choir.
+   Each is tuned a hair off (a few cents sharp or flat) and starts a moment later, so together
+   they shimmer like a real ensemble instead of one louder voice. Drums' friends make a soft flam. */
 #define FRIEND_OWNER 300
 static int friend_owner(int f, int slot) { return FRIEND_OWNER + 32 * f + slot; }
 
 static void sound_friends_on(int slot, int kind, int idx, int note, float velocity)
 {
-    static const int8_t shift[5] = {0, 12, -12, 7, 24};
+    static const float detune[5] = {0, .11f, -.13f, .21f, -.24f};   /* semitones: about 11 to 24 cents */
+    static const float lag_s[5] = {0, .018f, .031f, .045f, .058f};
     for (int f = 1; f <= (int)knob_friends && f <= 4; ++f) {
-        int k = kind, i = idx, n = note;
-        if (kind == SRC_ANIMAL)
-            i = (idx + 3 + 5 * f) % ANIMAL_COUNT;
-        else if (!(kind == SRC_DRUM && idx != KIT_STEEL))
-            n = note + shift[f];
         int owner = friend_owner(f, slot);
-        sound_note_on(owner, k, i, n, velocity * (f == 4 ? .3f : .45f), 0);
+        note_detune = detune[f];
+        sound_note_on(owner, kind, idx, note, velocity * .5f, 0);
+        note_detune = 0;
         for (unsigned j = 0; j < VOICE_COUNT; ++j)
             if (voices[j].on && voices[j].owner == owner && voices[j].t == 0)
-                voices[j].wait = (uint32_t)(.07f * (float)f * SAMPLE_RATE);
+                voices[j].wait = (uint32_t)(lag_s[f] * SAMPLE_RATE);
     }
 }
 
