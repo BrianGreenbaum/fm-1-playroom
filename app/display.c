@@ -527,23 +527,49 @@ static void stage_animals(uint32_t now, float t)
     Xf body = xf(120 + m.dx + (animal == AN_ELEPHANT ? 6.0f : 0), 198.0f - m.lift, m.scale * (1.0f + m.sq) * m.flip, m.scale * (1.0f - m.sq), m.rot);
     draw_animal(&body, animal, &p);
     friends_layer(now, &p, 0);
-    if (wx_w[WX_RAIN] > .5f && !sleeping) {        /* rainy: an umbrella over the star of the show */
+    if (wx_w[WX_RAIN] > .5f && !sleeping) {        /* rainy: the star of the show holds up an umbrella */
         static const uint8_t heights[ANIMAL_COUNT] = {110, 90, 95, 95, 100, 70, 80, 105, 90, 125, 70, 108, 120, 115, 105, 110};
-        float ux = 120.0f + m.dx + 30.0f * m.scale, uy = 198.0f - m.lift - ((float)heights[animal] + 16.0f) * m.scale, r = 50.0f * m.scale;
-        Xf u = xf(ux, uy, 1, 1, m.rot * .5f - .2f);   /* held from behind, tipped over the head */
+        /* in the animal's own frame (feet at y = 0, facing left): the arm starts at the chest and ends in a paw */
+        float sx, sy, hx, hy, top = -(float)heights[animal] - 22.0f;
+        int arm, paw;
+        if (animal == AN_FROG) {
+            sx = -34; sy = -36; hx = -46; hy = -62; arm = C_GREEN; paw = C_GREEN;
+        } else if (animal == AN_OWL) {
+            sx = 28; sy = -52; hx = 40; hy = -90; arm = birds[animal].wing; paw = birds[animal].wing;
+        } else if (animal == AN_DUCK || animal == AN_BIRD || animal == AN_CHICK || animal == AN_OWL || animal == AN_ROOSTER) {
+            float h = (float)heights[animal];
+            sx = -6; sy = -h * .42f; hx = 2; hy = -h * .72f; arm = birds[animal].wing; paw = birds[animal].wing;
+        } else {
+            const Quad *q = &quads[animal];
+            float cy = -q->leg_h - q->body_ry * .55f;
+            sx = -q->body_rx * .5f; sy = cy + q->body_ry * .2f;
+            hx = -q->body_rx * .12f; hy = cy - q->body_ry * 1.25f;
+            arm = q->leg; paw = q->hoof ? q->hoof : q->leg;
+        }
+        float sway = fm_sin_turns(t * .4f) * 3.0f;
+        float cx = hx + 10.0f + sway, r = 52.0f;
+        Xf u = xf_child(&body, cx, top, -.08f + sway * .01f);
         float canopy[2 * 13];
         for (unsigned i = 0; i <= 12u; ++i) {
             canopy[2 * i] = -fm_sin_turns((float)i / 24.0f + .25f) * r;
-            canopy[2 * i + 1] = -fm_sin_turns((float)i / 24.0f) * r * .7f;
+            canopy[2 * i + 1] = -fm_sin_turns((float)i / 24.0f) * r * .7f + r * .35f;
         }
-        stroke(&u, 0, -r * .7f, 0, r * .9f, 3, C_DARK);
-        stroke(&u, 0, r * .9f, 6, r * .9f + 6, 3, C_DARK);
+        stroke(&body, cx, top - r * .35f, hx, hy + 10.0f, 3.5f, C_DARK);      /* the shaft, down into the paw */
+        stroke(&body, hx, hy + 10.0f, hx + 7.0f, hy + 16.0f, 3.5f, C_DARK);   /* and its little hook */
         poly(&u, canopy, 13, C_RED, 1);
         for (int i = -1; i <= 1; i += 2) {
-            const float stripe[6] = {0, -r * .7f, (float)i * r * .35f, 0, (float)i * r * .12f, 0};
+            const float stripe[6] = {0, -r * .35f, (float)i * r * .35f, r * .35f, (float)i * r * .12f, r * .35f};
             poly(&u, stripe, 3, C_YELLOW, 0);
         }
-        circle(&u, 0, -r * .7f - 3, 3, C_DARK, 0);
+        circle(&u, 0, -r * .35f - 3, 3, C_DARK, 0);
+        {                                                                        /* the arm, a paper strip with its shadow */
+            float dx = hx - sx, dy = hy - sy, len = fm_sqrtf(dx * dx + dy * dy) + .01f;
+            float nx = -dy / len * 5.5f, ny = dx / len * 5.5f;
+            const float strip[8] = {sx + nx, sy + ny, hx + nx, hy + ny, hx - nx, hy - ny, sx - nx, sy - ny};
+            poly(&body, strip, 4, arm, 1);
+            circle(&body, sx, sy, 5.5f, arm, 0);
+        }
+        circle(&body, hx, hy, 7.5f, paw, 1);                                     /* the paw, gripping the handle */
     }
     float a = age_s(hit_at, now);
     if (a < .9f && !sleeping && !item_card_up(now))
