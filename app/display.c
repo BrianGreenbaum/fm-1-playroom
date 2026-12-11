@@ -430,19 +430,33 @@ static void stage_songs(uint32_t now, float t)
     draw_star(&star, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
     Xf screen = xf(0, 0, 1, 1, 0);
     paper_still = 1;
-    rounded(&screen, 10, 150, 220, 60, 22, C_GRN, 0);
-    for (int j = 4; j >= 0; --j) {
-        int note = song_note(s, pos + (unsigned)j);
-        int big = j == 0;
-        float r = big ? 15.0f + 2.0f * fm_sin_turns(t * 1.3f) : 10.0f;
-        paper_still = big ? 0 : 1;
-        circle(&screen, 40.0f + (float)j * 40.0f, 180, r, bar_colors[(unsigned)(note % 12) * 8u / 12u], big);
+    /* a picture of the FM-1's own keys: the key to press (or being sung) is lit, the next one glows */
+    int target = song_note(s, pos) - 53, next = playing ? song_note(s, pos + 1u) - 53 : -1;
+    int blink_on = playing || ((now / 300u) & 1u) == 0;
+    rounded(&screen, 6, 150, 228, 50, 10, C_GRN, 0);
+    const float kx = 12.0f, ww = 216.0f / 16.0f;
+    float white_x[NKEYS];
+    unsigned w = 0;
+    for (int k = 0; k < NKEYS; ++k) {
+        if ((0x252A52Au >> k) & 1u) {
+            white_x[k] = kx + (float)w * ww;          /* a black key sits on the line before white key w */
+        } else {
+            white_x[k] = kx + (float)w * ww;
+            int c = k == target && blink_on ? C_YELLOW : k == next ? C_ORANGE : C_CREAM;
+            rounded(&screen, white_x[k] + .5f, 156, ww - 1.5f, 38, 2, c, 0);
+            ++w;
+        }
     }
-    paper_still = 1;
-    stroke(&screen, 22, 226, 218, 226, 5, C_GRN);
+    for (int k = 0; k < NKEYS; ++k)
+        if ((0x252A52Au >> k) & 1u) {
+            int c = k == target && blink_on ? C_YELLOW : k == next ? C_ORANGE : C_DARK;
+            rounded(&screen, white_x[k] - ww * .32f, 156, ww * .64f, 22, 2, c, 0);
+        }
+    stroke(&screen, 22, 208, 218, 208, 4, C_GRN);
     float done = (float)(pos % s->count) / (float)s->count;
     if (done > .01f)
-        stroke(&screen, 22, 226, 22.0f + 196.0f * done, 226, 5, C_YELLOW);
+        stroke(&screen, 22, 208, 22.0f + 196.0f * done, 208, 4, C_YELLOW);
+    text_center(120, 226, &FONT_XS, s->name, C_LIGHT);
     text_center(120, 140, &FONT_XS, playing ? "LISTEN..." : "PRESS THE LIT KEY", C_LIGHT);
 }
 
@@ -467,7 +481,7 @@ static void take_events(uint32_t now)
         key_at[key] = now;
         hit_key_index = (uint8_t)key;
         hit_black = (uint8_t)((0x252A52Au >> key) & 1u);
-        hit_slot = (uint8_t)(key * 5u / NKEYS);
+        hit_slot = (uint8_t)(drum_key_slot[key] < 0 ? 0 : drum_key_slot[key]);
         slot_at[hit_slot] = now;
         bubbles[bubble_cursor++ % 10u] = (Bubble){now, (uint8_t)key};
         frame_pending = 1;

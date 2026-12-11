@@ -2,6 +2,7 @@
 
 static const char *const instrument_names[INST_COUNT] = {
     "PIANO", "GUITAR", "BANJO", "VIOLIN", "XYLOPHONE", "FLUTE", "TRUMPET", "MUSIC BOX",
+    "SAXOPHONE", "BASS", "ELECTRIC GUITAR",
 };
 static const char *const kit_names[KIT_COUNT] = {
     "TOY DRUMS", "BONGOS", "POTS AND PANS", "BODY BAND", "ROCK DRUMS", "MARCHING BAND", "STEEL DRUM", "LATIN DRUMS",
@@ -117,6 +118,45 @@ static void draw_trumpet(const Xf *t, float any)
     rounded(t, -106, -6, 14, 12, 4, C_DGREY, 0);
 }
 
+/* electric guitar (style 0) and bass (style 1): solid bodies with pickups */
+static void draw_electric(const Xf *t, const float *bars, int bass, float any)
+{
+    float neck_end = bass ? 110.0f : 96.0f;
+    float neck[8] = {-20, -10, neck_end, -16, neck_end, -2, -20, 6};
+    poly(t, neck, 4, C_WOOD, 1);
+    rounded(t, neck_end - 4, -24, 22, 26, 5, C_DARK, 1);
+    int body = bass ? C_BLUE : C_RED;
+    ellipse(t, -58, 8, 44, 40, body, 1);
+    ellipse(t, -22, -4, 30, 28, body, 1);
+    ellipse(t, -36, -30, 14, 18, body, 1);
+    rounded(t, -66, -14, 10, 28, 2, C_DARK, 0);
+    if (!bass)
+        rounded(t, -46, -14, 10, 28, 2, C_DARK, 0);
+    rounded(t, -86, -10, 8, 20, 2, C_LIGHT, 0);
+    for (unsigned i = 0; i < 4; ++i) {
+        float y = -7.0f + (float)i * (bass ? 4.5f : 4.0f), wig = bars[i * 2] + bars[i * 2 + 1];
+        float off = wig > .05f ? fm_sin_turns((float)paper_step * .37f + (float)i * .2f) * 3.0f * fm_minf(1.0f, wig) : 0;
+        stroke(t, -84, y, -40, y + off, bass ? 2.0f : 1.4f, C_LIGHT);
+        stroke(t, -40, y + off, neck_end, y * .5f - 9.0f + (float)i, bass ? 2.0f : 1.4f, C_LIGHT);
+    }
+    if (!bass && any > .3f)
+        for (unsigned i = 0; i < 3; ++i)            /* amp zaps */
+            stroke(t, 40.0f + (float)i * 14.0f, 40, 48.0f + (float)i * 14.0f, 54.0f + any * 6.0f, 3, C_YELLOW);
+}
+
+static void draw_sax(const Xf *t, const float *bars, float any)
+{
+    Xf x = xf_child(t, 0, 0, .25f);
+    rounded(&x, -14, -96, 28, 120, 12, C_GOLD, 1);             /* body */
+    ellipse(&x, 18, 34, 34, 24, C_GOLD, 1);                    /* the U-bend */
+    float bell[8] = {30, 10, 70, -40 - any * 6, 96, -26 - any * 6, 50, 30};
+    poly(&x, bell, 4, C_YELLOW, 1);
+    ellipse(&x, 84, -34 - any * 6, 16, 8, C_ORANGE, 0);
+    stroke(&x, -4, -96, -26, -118, 6, C_DGREY);                /* neck and mouthpiece */
+    for (unsigned i = 0; i < 5; ++i)
+        circle(&x, 0, -70.0f + (float)i * 18.0f, bars[i] > .3f ? 7 : 5.5f, bars[i] > .3f ? C_LIGHT : C_CREAM, 0);
+}
+
 static void draw_musicbox(const Xf *t, float any, float time)
 {
     rounded(t, -80, 0, 160, 60, 8, C_PINK, 1);
@@ -146,6 +186,9 @@ static void draw_instrument(const Xf *t, int idx, const float *bars, float any, 
     case INST_XYLO: draw_xylophone(t, bars, any); break;
     case INST_FLUTE: draw_flute(t, bars); break;
     case INST_TRUMPET: draw_trumpet(t, any); break;
+    case INST_SAX: draw_sax(t, bars, any); break;
+    case INST_BASS: draw_electric(t, bars, 1, any); break;
+    case INST_EGUITAR: draw_electric(t, bars, 0, any); break;
     default: draw_musicbox(t, any, time); break;
     }
 }

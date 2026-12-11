@@ -36,6 +36,14 @@ wait 1500
 expect voices 0
 turn PRESET 1
 expect bank 2
+# Only the lit drum keys play.
+wait 1500
+tapkey 0 100
+wait 50
+expect voices 0
+tapkey 7 100
+wait 50
+expect voices 1
 turn PRESET 1
 expect bank 3
 turn PRESET 1
@@ -96,10 +104,12 @@ expect playing 1
 turn SELECT 1
 expect song 1
 expect playing 1
+expect playing_song 1
 # Changing the sound keeps the song going in the new sound.
 turn PRESET 1
 expect bank 0
 expect playing 1
+expect playing_song 1
 turn ALGO 1
 expect playing 1
 turn PRESET -1

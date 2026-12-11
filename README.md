@@ -15,8 +15,8 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 | Bank | Choices |
 | --- | --- |
 | Animals | Cow, duck, cat, dog, sheep, frog, bird, lion, pig, horse, chick, owl, elephant, donkey, goat and rooster. One animal sings at a time, and each new key cuts the last call short so runs sound like a tune. Calls with a clear pitch are tuned so each key plays its real note. The pig uses a second call on the black keys. |
-| Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet and music box. |
-| Drums | Toy drums, bongos, pots and pans, body band, rock drums (kick, snare, hi-hat, tom, crash), marching band, steel drum, and Latin drums (two congas, cowbell, shaker, tambourine). The keys are split into five drums, marked by dim key lights. |
+| Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet, music box, saxophone, bass and electric guitar. |
+| Drums | Only the lit keys play drums: C, D, E, F and G, twice an octave apart, one drum each. Kits: toy drums, bongos, pots and pans, body band, rock drums (kick, snare, hi-hat, tom, crash), marching band, steel drum, and Latin drums (two congas, cowbell, shaker, tambourine). |
 | Songs | Twinkle Twinkle, Mary's Lamb, Old MacDonald, Row Your Boat, Happy Birthday, London Bridge, Frère Jacques and Itsy Bitsy Spider. |
 
 ## Songs and teaching

@@ -10,7 +10,8 @@
 #define TOY_COUNT 2
 
 enum { SRC_ANIMAL, SRC_INST, SRC_DRUM };
-enum { INST_PIANO, INST_GUITAR, INST_BANJO, INST_VIOLIN, INST_XYLO, INST_FLUTE, INST_TRUMPET, INST_MUSICBOX, INST_COUNT };
+enum { INST_PIANO, INST_GUITAR, INST_BANJO, INST_VIOLIN, INST_XYLO, INST_FLUTE, INST_TRUMPET, INST_MUSICBOX,
+       INST_SAX, INST_BASS, INST_EGUITAR, INST_COUNT };
 enum { KIT_TOY, KIT_BONGO, KIT_POTS, KIT_BODY, KIT_ROCK, KIT_MARCH, KIT_STEEL, KIT_LATIN, KIT_COUNT };
 enum { AN_COW, AN_DUCK, AN_CAT, AN_DOG, AN_SHEEP, AN_FROG, AN_BIRD, AN_LION, AN_PIG, AN_HORSE, AN_CHICK, AN_OWL,
        AN_ELEPHANT, AN_DONKEY, AN_GOAT, AN_ROOSTER, ANIMAL_COUNT };
@@ -209,9 +210,23 @@ static void ks_pluck(Voice *v, unsigned index, float bright)
     }
 }
 
+/* Drum kits play on two groups of five white keys, C D E F G in each octave: the lit keys.
+   The other keys stay silent so each lit key is its own drum. -1: not a drum key. */
+static const int8_t drum_key_slot[NKEYS] = {
+    -1, -1, -1, -1, -1, -1, -1, 0, -1, 1, -1, 2, 3, -1, 4, -1, -1, -1, -1, 0, -1, 1, -1, 2, 3, -1, 4,
+};
+#define DRUM_KEYS 0x5A80000u | 0x5A80u   /* bits 7 9 11 12 14 and 19 21 23 24 26 */
+
+static int drum_key(int owner, int note)
+{
+    return owner < NKEYS ? owner : (int)fm_clampf((float)(note - 53), 0, NKEYS - 1);
+}
+
 /* Start a sound. kind/idx name the source; note is MIDI; owner is the key (0..26) or the song. */
 static void sound_note_on(int owner, int kind, int idx, int note, float velocity, int choke)
 {
+    if (kind == SRC_DRUM && idx != KIT_STEEL && drum_key_slot[drum_key(owner, note)] < 0)
+        return;
     if (kind == SRC_ANIMAL)            /* one animal sings at a time: the last call fades out fast, so runs sound like a tune */
         for (unsigned i = 0; i < VOICE_COUNT; ++i)
             if (voices[i].on && voices[i].kind == SRC_ANIMAL) {
@@ -232,16 +247,19 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
         v->rate = 11025.0f * INV_RATE * fm_exp2f(((float)note - 66.0f - shift + semis) * (1.0f / 12.0f));
     } else if (kind == SRC_INST) {
         if (idx == INST_GUITAR)
-            ks_pluck(v, index, .45f);
+            ks_pluck(v, index, .28f);        /* soft nylon pluck */
         else if (idx == INST_BANJO)
-            ks_pluck(v, index, .9f);
+            ks_pluck(v, index, 1.0f);        /* hard, bright pick */
+        else if (idx == INST_EGUITAR)
+            ks_pluck(v, index, .6f);
+        else if (idx == INST_BASS)
+            v->freq *= .5f;                  /* an octave down */
         else if (idx == INST_MUSICBOX)
             v->freq *= 2.0f;
     } else {
-        int key = owner < NKEYS ? owner : (int)fm_clampf((float)(note - 53), 0, NKEYS - 1);
-        int slot = idx == KIT_STEEL ? 0 : key * 5 / NKEYS;
-        int region_low = slot * NKEYS / 5, region_high = (slot + 1) * NKEYS / 5 - 1;
-        float spread = idx == KIT_STEEL ? 0 : ((float)key - (float)(region_low + region_high) * .5f) * .8f;
+        int key = drum_key(owner, note);
+        int slot = idx == KIT_STEEL ? 0 : drum_key_slot[key];
+        float spread = 0;
         v->slot = (uint8_t)slot;
         v->aux = fm_exp2f((spread + semis) * (1.0f / 12.0f));
         const Drum *d = &kits[idx][slot];
@@ -366,18 +384,58 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 break;
             }
             case INST_GUITAR:
-            case INST_BANJO: {
+            case INST_BANJO:
+            case INST_EGUITAR: {
                 unsigned p = v->ks_pos, q = p + 1u < v->ks_len ? p + 1u : 0u;
                 float a = ks_buf[index][p] * (1.0f / 32768.0f), b = ks_buf[index][q] * (1.0f / 32768.0f);
-                float keep = v->idx == INST_GUITAR ? .4965f : .4925f;
+                float keep = v->idx == INST_GUITAR ? .4975f : v->idx == INST_BANJO ? .4890f : .4988f;
                 ks_buf[index][p] = (int16_t)((a + b) * keep * 32767.0f);
                 v->ks_pos = (uint16_t)q;
-                out = a * 1.3f;
-                if (v->idx == INST_BANJO)
-                    out += sine_step(&v->ph[0], dt * 2.0f) * fm_expf(-t * 9.0f) * .25f;
+                if (v->idx == INST_GUITAR) {
+                    v->lp += .35f * (a - v->lp);                 /* warm wooden body */
+                    out = v->lp * 1.5f;
+                } else if (v->idx == INST_BANJO) {
+                    out = (a + (a - v->lp) * 1.4f) * 1.1f;       /* bright, twangy drumhead */
+                    v->lp = a;
+                    out += sine_step(&v->ph[0], dt * 3.0f) * fm_expf(-t * 14.0f) * .18f;
+                } else {
+                    float x = a * 4.0f;                          /* electric: overdriven and sustaining */
+                    x = x / (1.0f + fm_fabsf(x));
+                    v->lp += .25f * (x - v->lp);
+                    out = v->lp * .75f;
+                }
                 if (!v->gate)
-                    rel *= .99985f;
-                if (t > 4.0f)
+                    rel *= v->idx == INST_EGUITAR ? .99970f : .99985f;
+                if (t > (v->idx == INST_EGUITAR ? 6.0f : 4.0f))
+                    v->on = 0;
+                break;
+            }
+            case INST_SAX: {
+                float wob = t > .3f ? fm_sin_turns(t * 5.2f) * .009f * fm_minf(1.0f, (t - .3f) * 3.0f) : 0;
+                float d = dt * (1.0f + wob);
+                float s1 = saw(&v->ph[0], d);
+                float ph2 = v->ph[0] + .42f;                       /* two saws apart make a reedy pulse */
+                if (ph2 >= 1.0f) ph2 -= 1.0f;
+                float pulse = s1 - (2.0f * ph2 - 1.0f);
+                float a = fm_minf(1.0f, t * 22.0f) * (.88f + .12f * fm_expf(-t * 5.0f));
+                float cut = .10f + .22f * a * vel;
+                v->lp += cut * (pulse - v->lp);
+                v->lp2 += .45f * (v->lp - v->lp2);
+                out = (v->lp2 * .7f + frand() * .02f * a) * a;
+                if (!v->gate)
+                    rel *= release_step(.15f);
+                break;
+            }
+            case INST_BASS: {
+                float s1 = saw(&v->ph[0], dt);
+                float sub = sine_step(&v->ph[1], dt);
+                float a = fm_minf(1.0f, t * 200.0f) * (.55f + .45f * fm_expf(-t * 3.0f));
+                float cut = .03f + .25f * fm_expf(-t * 9.0f);    /* the filter closes after the pluck */
+                v->lp += cut * (s1 - v->lp);
+                out = (v->lp * .9f + sub * .7f) * a;
+                if (!v->gate)
+                    rel *= release_step(.12f);
+                if (t > 5.0f)
                     v->on = 0;
                 break;
             }
@@ -410,7 +468,7 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 float n = frand();
                 v->lp += .08f * (n - v->lp);
                 float a = fm_minf(1.0f, t * 14.0f);
-                out = (s + .1f * fm_sin_turns(2.0f * v->ph[0]) + v->lp * (.35f + 1.2f * fm_expf(-t * 18.0f))) * a * .7f;
+                out = (s + .12f * fm_sin_turns(2.0f * v->ph[0]) + v->lp * (.06f + .45f * fm_expf(-t * 25.0f))) * a * .7f;   /* a little breath at the start, then a clear tone */
                 if (!v->gate)
                     rel *= release_step(.25f);
                 break;
