@@ -48,6 +48,10 @@ Press **REC** to play along. REC lights, the next key of the tune lights up, and
 
 Mashing six keys at once starts a party. After a minute without input, the character takes a quiet nap, with Zz on the screen. After two more minutes asleep it goes into a deep nap: the backlight drops to its lowest level (the FM-1 cannot turn the screen fully off), every light goes dark and the screen stops redrawing. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
 
+## Sound levels
+
+Every sound is trimmed so its loudest note peaks at the same level, leaving headroom for chords, friends and songs. The voices then pass a smooth limiter before the echo and room reverb, and a second one before the output, whose clipper is perfectly clean below 70%. So a big stack turns down a little instead of distorting. `tools/level_audit.py` (after `./build.sh --host`) plays every sound in every setup and reports how hot each stage runs. `--calibrate` re-measures the trims.
+
 ## Play it in the browser
 
 ```sh

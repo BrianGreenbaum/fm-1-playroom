@@ -162,10 +162,15 @@ static float frand(void)
     return (float)(int32_t)noise_seed * (1.0f / 2147483648.0f);
 }
 
+/* Clean below 0.7, then a soft knee that never passes 1.0: ordinary levels pass untouched. */
 static float clip(float x)
 {
-    x = fm_clampf(x, -1.5f, 1.5f);
-    return x * (1.0f - .14814815f * x * x);
+    float a = fm_fabsf(x);
+    if (a <= .7f)
+        return x;
+    float over = (a - .7f) * (1.0f / .3f);
+    float y = .7f + .3f * over / (1.0f + over);
+    return x < 0 ? -y : y;
 }
 
 static float note_hz(float note) { return 440.0f * fm_exp2f((note - 69.0f) * (1.0f / 12.0f)); }
@@ -256,6 +261,18 @@ static int drum_key(int owner, int note)
 
 /* Start a sound. kind/idx name the source; note is MIDI; owner is the key (0..26) or the song. */
 static float note_detune;   /* semitones added to the next sound_note_on, for friends */
+/* Level trims, measured: each sound's loudest single note at full velocity, brought to the same peak
+   (about 0.30 of full scale at the voice mix), so chords, friends and songs stack with headroom.
+   Re-measure with tools/level_audit.py after changing a sound. */
+static const float trim_animal[ANIMAL_COUNT] = {0.70f, 0.70f, 0.68f, 0.68f, 0.68f, 0.70f, 0.70f, 0.70f, 0.70f, 0.70f, 0.71f, 0.68f, 0.68f, 0.68f, 0.70f, 0.68f};
+static const float trim_inst[INST_COUNT] = {0.94f, 1.30f, 0.23f, 1.15f, 0.71f, 0.97f, 1.30f, 0.83f, 0.83f, 0.83f, 1.30f, 1.30f};
+static const float trim_kit[KIT_COUNT] = {0.64f, 0.68f, 0.79f, 0.73f, 0.56f, 0.60f, 0.91f, 0.64f};
+static const float trim_vehicle[VEH_COUNT] = {0.86f, 0.70f, 1.30f, 0.70f, 0.59f, 0.97f, 0.68f, 0.86f};
+static float level_trim(int kind, int idx)
+{
+    return kind == SRC_ANIMAL ? trim_animal[idx] : kind == SRC_INST ? trim_inst[idx] : kind == SRC_DRUM ? trim_kit[idx] : trim_vehicle[idx];
+}
+
 
 static void sound_note_on(int owner, int kind, int idx, int note, float velocity, int choke)
 {
@@ -267,6 +284,7 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
                 voices[i].cut = 1;
                 voices[i].owner = 255;
             }
+    velocity *= level_trim(kind, idx);
     Voice *v = voice_for(owner);
     unsigned index = (unsigned)(v - voices);
     float semis = size_semis() + note_detune;
@@ -956,10 +974,19 @@ static void sound_midi(void)
 }
 
 #ifdef PLAT_HOST
-static float peak_seen;
+/* measuring only: how hot each stage of the mix runs (read with expect, which resets them) */
+static float mix_min = 1.0f, peak_toy, peak_echo, peak_room, peak_seen, peak_mix, peak_pre, lim_min = 1.0f;
+static unsigned inner_clips;
+#define MEASURE(v, slot) do { if (fm_fabsf(v) > (slot)) (slot) = fm_fabsf(v); } while (0)
+#define INNER(v) do { if (fm_fabsf(v) > 1.0f) ++inner_clips; } while (0)
+#else
+#define MEASURE(v, slot) do { } while (0)
+#define INNER(v) do { } while (0)
 #endif
-#define LIM_THRESH .5f
-static float lim_env;
+#define LIM_THRESH .6f
+#define MIX_THRESH .55f
+#define MAKEUP 1.25f
+static float lim_env, mix_env;
 void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 {
     sound_midi();
@@ -994,6 +1021,17 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 
     for (unsigned n = 0; n < frames; ++n) {
         float x = block_mix[n] * .42f;
+        MEASURE(x, peak_mix);
+        /* the voice mix gets its own limiter, before the echo and the room, so a big stack (chords, friends,
+           a mash) turns down smoothly and never drives the effects into distortion */
+        {
+            float ax = fm_fabsf(x);
+            mix_env = ax > mix_env ? ax : mix_env * .99989f;
+            if (mix_env > MIX_THRESH) x *= MIX_THRESH / mix_env;
+#ifdef PLAT_HOST
+            if (mix_env > MIX_THRESH && MIX_THRESH / mix_env < mix_min) mix_min = MIX_THRESH / mix_env;
+#endif
+        }
         if (trem_depth > 0) {
             trem_phase += 6.5f * INV_RATE;
             if (trem_phase >= 1.0f) trem_phase -= 1.0f;
@@ -1024,9 +1062,14 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
             }
             x = crush_hold;
         }
-        for (unsigned j = 0; j < TOY_COUNT; ++j)
-            if (toys[j].kind)
-                x += toy_sample(&toys[j]) * .5f;
+        {
+            float toy = 0;
+            for (unsigned j = 0; j < TOY_COUNT; ++j)
+                if (toys[j].kind)
+                    toy += toy_sample(&toys[j]) * .32f;
+            MEASURE(toy, peak_toy);
+            x += toy;
+        }
         if (click_gain > .0005f) {
             x += fm_sin_turns(click_phase) * click_gain;
             click_phase += 2600.0f * INV_RATE;
@@ -1035,13 +1078,15 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
             click_gain *= .9965f;
         }
         float tap = echo_buf[(echo_head - 3600u) & (ECHO_SIZE - 1u)] * (1.0f / 32768.0f);
-        echo_in += .2f * (x + tap * echo_feedback - echo_in);
+        echo_in += .2f * (x * .5f + tap * echo_feedback - echo_in);   /* half in, twice out: the repeats never pile up past full scale */
         if (++quarter == 4u) {
             quarter = 0;
+            INNER(echo_in);
             echo_buf[echo_head] = (int16_t)(clip(echo_in) * 32767.0f);
             echo_head = (echo_head + 1u) & (ECHO_SIZE - 1u);
         }
-        float y = x + tap * echo_wet;
+        float y = x + tap * echo_wet * 2.0f;
+        MEASURE(tap * echo_wet * 2.0f, peak_echo);
         {
             static const unsigned len[4] = {ROOM_A, ROOM_B, ROOM_C, ROOM_D}, base[4] = {0, ROOM_A, ROOM_A + ROOM_B, ROOM_A + ROOM_B + ROOM_C};
             float wet = 0;
@@ -1049,15 +1094,18 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
                 int16_t *b = &room_buf[base[c] + room_pos[c]];
                 float d = (float)*b * (1.0f / 32768.0f);
                 room_lp[c] += .45f * (d - room_lp[c]);
+                INNER(x * .3f + room_lp[c] * .72f);
                 *b = (int16_t)(clip(x * .3f + room_lp[c] * .72f) * 32767.0f);
                 if (++room_pos[c] >= len[c]) room_pos[c] = 0;
                 wet += d;
             }
             int16_t *ab = &room_buf[base[3] + room_pos[3]];
             float ad = (float)*ab * (1.0f / 32768.0f), ain = wet * .33f;
+            INNER(ain + ad * .5f);
             *ab = (int16_t)(clip(ain + ad * .5f) * 32767.0f);
             if (++room_pos[3] >= len[3]) room_pos[3] = 0;
             y += (ad - ain * .5f) * .28f;
+            MEASURE((ad - ain * .5f) * .28f, peak_room);
         }
         /* weather sounds, quiet and only for a few seconds after playing: rain patter and crickets */
         if (ambience_hold) --ambience_hold;
@@ -1094,10 +1142,15 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
         /* a gentle limiter: when many voices stack (friends, chords) the level is turned down smoothly
            instead of pushing the soft clipper into distortion. Instant attack, ~0.2 s release. */
         {
+            y *= MAKEUP;
+            MEASURE(y, peak_pre);
             float a = fm_fabsf(y);
             lim_env = a > lim_env ? a : lim_env * .99989f;
             float g = lim_env > LIM_THRESH ? LIM_THRESH / lim_env : 1.0f;
             y *= g;
+#ifdef PLAT_HOST
+            if (g < lim_min) lim_min = g;
+#endif
         }
         warm_lp_l += warm_coeff * (y - warm_lp_l);
 #ifdef PLAT_HOST
