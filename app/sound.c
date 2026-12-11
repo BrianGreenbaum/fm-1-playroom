@@ -1,7 +1,7 @@
 /* Playroom's sound: recorded animal calls, eight small instrument models, eight drum kits,
    toy-button noises, an echo and the day-to-night warmth. Everything runs in app_render. */
 
-#define VOICE_COUNT 8
+#define VOICE_COUNT 16
 #define SAMPLE_RATE 44117.647f
 #define INV_RATE (1.0f / SAMPLE_RATE)
 #define KS_SIZE 1024u
@@ -24,7 +24,9 @@ enum { TOY_NONE, TOY_BOING, TOY_SPARKLE, TOY_SIREN, TOY_WHOOSH, TOY_PARTY, TOY_P
 #include "samples_gen.h"
 
 typedef struct {
-    uint8_t on, gate, kind, idx, owner, choke, slot, cut, held_off;
+    uint8_t on, gate, kind, idx, choke, slot, cut, held_off;
+    uint16_t owner;
+    uint32_t wait;      /* samples before it starts: friends come in just after the note */
     float t, vel, freq, rel;
     float ph[3];
     float lp, lp2, aux;
@@ -125,7 +127,7 @@ static float echo_in, echo_feedback, echo_wet, warm_lp_l, warm_coeff = 1, vib_ph
 static float block_mix[APP_BLOCK];
 
 /* Read by the render, written by the panel. */
-static volatile uint8_t knob_size = 50, knob_silly, knob_night = 10, knob_echo;
+static volatile uint8_t knob_size = 50, knob_silly, knob_night = 10, knob_echo, knob_friends;
 
 /* Knob 3 is the weather: sunny, rainy, snowy, sunset, night, centred on 10, 30, 50, 70 and 90.
    Neighbouring zones blend, so the weights always add up to one. */
@@ -261,7 +263,7 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
     Voice *v = voice_for(owner);
     unsigned index = (unsigned)(v - voices);
     float semis = size_semis();
-    *v = (Voice){.on = 1, .gate = 1, .kind = (uint8_t)kind, .idx = (uint8_t)idx, .owner = (uint8_t)owner,
+    *v = (Voice){.on = 1, .gate = 1, .kind = (uint8_t)kind, .idx = (uint8_t)idx, .owner = (uint16_t)owner,
                  .choke = (uint8_t)choke, .vel = velocity, .rel = 1, .serial = ++voice_serial};
     v->freq = note_hz((float)note + semis);
     if (kind == SRC_ANIMAL) {
@@ -316,6 +318,35 @@ static void sound_note_off(int owner)
             else
                 voices[i].gate = 0;
         }
+}
+
+/* Friends (K2): up to four friends sing each note just after it, one after another.
+   Animals' friends are other animals; everyone else's friends play an octave up, an octave down,
+   a fifth up and two octaves up. Drums' friends play the same drum, like a little flam. */
+#define FRIEND_OWNER 300
+static int friend_owner(int f, int slot) { return FRIEND_OWNER + 32 * f + slot; }
+
+static void sound_friends_on(int slot, int kind, int idx, int note, float velocity)
+{
+    static const int8_t shift[5] = {0, 12, -12, 7, 24};
+    for (int f = 1; f <= (int)knob_friends && f <= 4; ++f) {
+        int k = kind, i = idx, n = note;
+        if (kind == SRC_ANIMAL)
+            i = (idx + 3 + 5 * f) % ANIMAL_COUNT;
+        else if (!(kind == SRC_DRUM && idx != KIT_STEEL))
+            n = note + shift[f];
+        int owner = friend_owner(f, slot);
+        sound_note_on(owner, k, i, n, velocity * (f == 4 ? .3f : .45f), 0);
+        for (unsigned j = 0; j < VOICE_COUNT; ++j)
+            if (voices[j].on && voices[j].owner == owner && voices[j].t == 0)
+                voices[j].wait = (uint32_t)(.07f * (float)f * SAMPLE_RATE);
+    }
+}
+
+static void sound_friends_off(int slot)
+{
+    for (int f = 1; f <= 4; ++f)
+        sound_note_off(friend_owner(f, slot));
 }
 
 static void toy_start(int kind)
@@ -376,6 +407,13 @@ static float release_step(float seconds) { return fm_expf(-6.9f * INV_RATE / sec
 
 static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
 {
+    if (v->wait) {
+        if (v->wait >= frames) {
+            v->wait -= frames;
+            return;
+        }
+        v->wait = 0;
+    }
     /* Silly: every note swoops up into place like a cartoon, more the further the knob is turned */
     if (v->held_off && v->t >= MIN_NOTE_S) {
         v->held_off = 0;
@@ -844,6 +882,8 @@ static void song_trigger(void)
     unsigned i = song_pos;
     sound_note_off(SONG_OWNER);
     sound_note_on(SONG_OWNER, song_source_kind, song_source_idx, song_note(s, i), .82f, 1);
+    sound_friends_off(31);
+    sound_friends_on(31, song_source_kind, song_source_idx, song_note(s, i), .82f);   /* friends sing the song too */
     float ms = (float)s->unit_ms * (float)song_len(s, i);
     song_samples_left = (uint32_t)(ms * SAMPLE_RATE * .001f);
     song_gate_left = song_samples_left * 4u / 5u;
@@ -856,8 +896,10 @@ static void song_tick(unsigned frames)
 
     if (song_gate_left) {
         song_gate_left = song_gate_left > frames ? song_gate_left - frames : 0;
-        if (!song_gate_left)
+        if (!song_gate_left) {
             sound_note_off(SONG_OWNER);
+            sound_friends_off(31);
+        }
     }
     if (song_samples_left > frames) {
         song_samples_left -= frames;
@@ -894,6 +936,7 @@ static void song_stop(void)
 {
     song_playing = 0;
     sound_note_off(SONG_OWNER);
+    sound_friends_off(31);
 }
 
 static void sound_midi(void)
