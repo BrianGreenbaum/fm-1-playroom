@@ -5,6 +5,7 @@ typedef struct {
     float mouth;       /* 0..1 open */
     uint8_t eyes_shut; /* blink or sleep */
     uint8_t black;     /* the last key was a black key (an alternate call) */
+    float googly;      /* 0..1 silly: big googly eyes with rolling pupils */
 } Pose;
 
 enum { EARS_FLOP, EARS_POINT, EARS_ROUND, EARS_HANG, EARS_BIG, EARS_TALL };
@@ -66,7 +67,14 @@ static const Bird birds[ANIMAL_COUNT] = {
 
 static void eyes(const Xf *h, float x0, float x1, float y, float r, const Pose *p)
 {
-    if (p->eyes_shut) {
+    if (p->googly > 0 && !p->eyes_shut) {
+        float R = r * (1.2f + .9f * p->googly), pr = r * .8f, roll = p->t * (1.3f + p->googly);
+        for (int i = 0; i < 2; ++i) {
+            float x = i ? x1 : x0, a = roll + (float)i * .37f;
+            circle(h, x, y, R, C_LIGHT, 0);
+            circle(h, x + fm_sin_turns(a + .25f) * (R - pr) * .8f, y + fm_sin_turns(a) * (R - pr) * .8f, pr, C_DARK, 0);
+        }
+    } else if (p->eyes_shut) {
         stroke(h, x0 - r, y, x0 + r, y, 2.6f, C_DARK);
         stroke(h, x1 - r, y, x1 + r, y, 2.6f, C_DARK);
     } else {

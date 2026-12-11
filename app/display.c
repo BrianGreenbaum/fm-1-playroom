@@ -154,6 +154,22 @@ static void effects(uint32_t now, float t)
         if (pa < 1.6f)
             offer_top("PARTY!", party_at, 1.6f, C_YELLOW, C_DARK, now);
     }
+    /* Silly past a quarter: every note throws a little burst of confetti, more as the knob goes up */
+    float silly = (float)knob_silly * .01f, ha = age_s(hit_at, now);
+    if (silly > .25f && ha < 1.0f && !sleeping) {
+        static const uint8_t bits[5] = {C_PINK, C_YELLOW, C_BLUE, C_GREEN, C_PURPLE};
+        unsigned count = 4u + (unsigned)(silly * 14.0f);
+        for (unsigned i = 0; i < count; ++i) {
+            uint32_t h = (hit_count * 131u + i) * 2654435761u;
+            float ang = (float)(h >> 8 & 255u) * (1.0f / 256.0f), sp = 70.0f + (float)(h >> 16 & 63u) * 2.0f;
+            float x = 120.0f + fm_sin_turns(ang + .25f) * sp * ha, y = 120.0f + fm_sin_turns(ang) * sp * ha * .8f + 120.0f * ha * ha;
+            Xf c = xf(x, y, 1.0f - ha * .6f, 1.0f - ha * .6f, ha * 9.0f + (float)i);
+            if (i % 3u == 0)
+                star_shape(&c, 0, 0, 6, 2.5f, 5, 0, bits[i % 5u], 0);
+            else
+                rounded(&c, -4, -2.5f, 8, 5, 1, bits[i % 5u], 0);
+        }
+    }
     float sp = age_s(fx_at[TOY_SPARKLE], now);
     if (sp < 1.3f)
         for (unsigned i = 0; i < 10; ++i) {
@@ -246,11 +262,12 @@ static void cards(uint32_t now)
 
 /* ---- the cast on stage ---- */
 
-typedef struct { float lift, sq, rot, scale, mouth, dx; } Motion;
+typedef struct { float lift, sq, rot, scale, mouth, dx, flip; } Motion;
 
 static Motion motion(uint32_t now, float t)
 {
     Motion m = {0};
+    m.flip = 1.0f;
     float size = .7f + .6f * (float)knob_size * .01f, silly = (float)knob_silly * .01f;
     float a = age_s(hit_at, now);
     /* each hit picks one of five small moves, never the same twice running; lean follows the key's side */
@@ -305,8 +322,14 @@ static Motion motion(uint32_t now, float t)
     if (wake < .6f) m.lift += fm_sin_turns(wake / .6f * .5f) * 30.0f;
     float swap = age_s(swap_at, now);
     float in = swap < .3f ? swap / .3f : 1.0f;
-    m.rot += fm_sin_turns(t * .9f) * .16f * silly;
-    m.sq += fm_sin_turns(t * 1.3f) * .09f * silly;
+    /* Silly: a wobble that grows with the knob, a cartoon spin on every other note past halfway */
+    m.rot += fm_sin_turns(t * .9f) * .28f * silly;
+    m.sq += fm_sin_turns(t * 1.3f) * .14f * silly;
+    if (silly > .5f && (hit_count & 1u) && a < .5f) {
+        float s = a / .5f;
+        m.flip = fm_cosf(6.2831853f * s * s * (3.0f - 2.0f * s));   /* turns round like a paper doll */
+        m.lift += bounce_lift(a) * .6f;
+    }
     m.sq += sleeping ? .03f * fm_sin_turns(t * .25f) : .015f * fm_sin_turns(t * .4f);
     m.scale = size * (.4f + .6f * in);
     return m;
@@ -316,6 +339,7 @@ static Pose pose_now(uint32_t now, float t, const Motion *m)
 {
     Pose p = {.t = t, .mouth = m->mouth, .black = hit_black};
     p.eyes_shut = sleeping || fm_fabsf(t - 3.4f * fm_floorf(t / 3.4f)) < .13f;
+    p.googly = knob_silly > 25 ? (float)(knob_silly - 25) * (1.0f / 75.0f) : 0;
     (void)now;
     return p;
 }
@@ -339,7 +363,7 @@ static void stage_animals(uint32_t now, float t)
             draw_animal(&side, who, &ps);
         }
     }
-    Xf body = xf(120 + m.dx + (animal == AN_ELEPHANT ? 6.0f : 0), 198.0f - m.lift, m.scale * (1.0f + m.sq), m.scale * (1.0f - m.sq), m.rot);
+    Xf body = xf(120 + m.dx + (animal == AN_ELEPHANT ? 6.0f : 0), 198.0f - m.lift, m.scale * (1.0f + m.sq) * m.flip, m.scale * (1.0f - m.sq), m.rot);
     draw_animal(&body, animal, &p);
     float a = age_s(hit_at, now);
     if (a < .9f && !sleeping && !item_card_up(now))
@@ -379,7 +403,7 @@ static void stage_instruments(uint32_t now, float t)
     }
     held = panel_keys ? 1.0f : 0;
     float s = m.scale * .95f;
-    Xf obj = xf(120, 138.0f - m.lift * .7f, s * (1.0f + m.sq), s * (1.0f - m.sq), m.rot);
+    Xf obj = xf(120, 138.0f - m.lift * .7f, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot);
     draw_instrument(&obj, items[BANK_INSTRUMENTS], bars, any, held, t);
     music_bubbles(now);
 }
@@ -426,7 +450,7 @@ static void stage_songs(uint32_t now, float t)
     float ok = fm_minf(age_s(teach_ok_at, now), age_s(hit_at, now));
     float bump = ok < .5f ? fm_sin_turns(ok / .5f * .5f) : 0;
     float sz = m.scale * (1.0f + .12f * bump);
-    Xf star = xf(120, 86.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq), sz * (1.0f - m.sq), 0);
+    Xf star = xf(120, 86.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq) * m.flip, sz * (1.0f - m.sq), 0);
     draw_song_picture(&star, (int)index, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
     Xf screen = xf(0, 0, 1, 1, 0);
     paper_still = 1;
