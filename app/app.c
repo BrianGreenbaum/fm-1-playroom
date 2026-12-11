@@ -17,6 +17,7 @@ static const uint8_t singer_kind[8] = {SRC_INST, SRC_INST, SRC_INST, SRC_INST, S
 static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST_FLUTE, AN_COW, AN_DUCK, AN_SHEEP, AN_CAT};
 
 #define NAP_MS 60000u
+#define NAP_SNORE_MS 12000u
 #define PREVIEW_OWNER 201
 #define MASH_COUNT 6
 #define MASH_WINDOW_MS 800u
@@ -379,7 +380,7 @@ static void panel_input(void)
         last_input = now;
     if (!sleeping && now - last_input > NAP_MS)
         fall_asleep(now);
-    if (sleeping && now - snore_at > 3400u) {
+    if (sleeping && now - snore_at > 3400u && now - nap_at < NAP_SNORE_MS) {   /* a few snores, then quiet */
         snore_at = now;
         lock = plat_lock();
         toy_start(TOY_SNORE);
