@@ -101,8 +101,9 @@ expect playing 0
 # Nap after a minute idle, wake on any key.
 wait 61000
 expect sleeping 1
-# Snoring stops after about 12 seconds; the nap goes on quietly.
-wait 16000
+# The nap is silent.
+expect toys 0
+wait 8000
 expect sleeping 1
 expect toys 0
 tapkey 7 80

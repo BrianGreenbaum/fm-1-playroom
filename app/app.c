@@ -17,7 +17,6 @@ static const uint8_t singer_kind[8] = {SRC_INST, SRC_INST, SRC_INST, SRC_INST, S
 static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST_FLUTE, AN_COW, AN_DUCK, AN_SHEEP, AN_CAT};
 
 #define NAP_MS 60000u
-#define NAP_SNORE_MS 12000u
 #define PREVIEW_OWNER 201
 #define MASH_COUNT 6
 #define MASH_WINDOW_MS 800u
@@ -28,7 +27,7 @@ static unsigned teach_pos;
 static int octave;                     /* OCT- and OCT+: -2 .. +2 octaves for the panel keys */
 static const char *const octave_names[5] = {"LOW LOW", "LOW", "MIDDLE", "HIGH", "HIGH HIGH"};
 static uint32_t panel_buttons, panel_keys;
-static uint32_t last_input, wake_at, party_at, nap_at, snore_at;
+static uint32_t last_input, wake_at, party_at, nap_at;
 static uint32_t mash_times[MASH_COUNT];
 static unsigned mash_cursor;
 static int sleeping, was_playing;
@@ -74,7 +73,7 @@ void app_init(void)
     mash_cursor = 0;
     memset(mash_times, 0, sizeof mash_times);
     memset(fx_at, 0, sizeof fx_at);
-    party_at = wake_at = nap_at = snore_at = 0;
+    party_at = wake_at = nap_at = 0;
     sound_reset();
 }
 
@@ -106,12 +105,11 @@ static void wake_up(uint32_t now)
 static void fall_asleep(uint32_t now)
 {
     sleeping = 1;
-    nap_at = snore_at = now;
+    nap_at = now;   /* the nap is silent: Zz on screen only */
     plat_backlight(8);
     uint32_t lock = plat_lock();
     if (song_playing)
         song_stop();
-    toy_start(TOY_YAWN);
     plat_unlock(lock);
     frame_pending = 1;
 }
@@ -396,12 +394,6 @@ static void panel_input(void)
         last_input = now;
     if (!sleeping && now - last_input > NAP_MS)
         fall_asleep(now);
-    if (sleeping && now - snore_at > 3400u && now - nap_at < NAP_SNORE_MS) {   /* a few snores, then quiet */
-        snore_at = now;
-        lock = plat_lock();
-        toy_start(TOY_SNORE);
-        plat_unlock(lock);
-    }
 
     update_lights(now, buttons, keys);
     panel_buttons = buttons;
