@@ -8,6 +8,7 @@ enum { CARD_BANK, CARD_ITEM, CARD_SONG };
 #include "paper.c"
 #include "characters.c"
 #include "objects.c"
+#include "vehicles.c"
 
 static PLAT_POOL uint16_t previous_image[SCREEN_W * SCREEN_H];
 static PLAT_POOL uint16_t transfer_strip[SCREEN_W * STRIP_H];
@@ -466,6 +467,33 @@ static void stage_instruments(uint32_t now, float t)
     music_bubbles(now);
 }
 
+static void stage_vehicles(uint32_t now, float t)
+{
+    set_daylight(knob_night);
+    sky(now, 0);
+    ground(0);
+    Xf screen = xf(0, 0, 1, 1, 0);
+    paper_still = 1;
+    int idx = items[BANK_VEHICLES];
+    rounded(&screen, -4, 194, 248, 26, 0, idx == VEH_BOAT ? C_BLUE : C_DGREY, 0);   /* a road, or water for the boat */
+    float a = age_s(hit_at, now), any = a < 1.2f ? 1.0f - a / 1.2f : 0;
+    if (panel_keys) any = 1.0f;
+    float road = wrapf((float)now * (.02f + .2f * any), 48.0f);
+    paper_still = 0;
+    for (int i = -1; i < 6; ++i)
+        rounded(&screen, (float)i * 48.0f + road, 205, 24, 4, 2, idx == VEH_BOAT ? C_LIGHT : C_YELLOW, 0);
+    Motion m = motion(now, t);
+    Pose p = pose_now(now, t, &m);
+    float s = m.scale * .82f, lift = m.lift;
+    if (idx == VEH_ROCKET) lift += any * 40.0f;                 /* the rocket rises on its flame */
+    if (idx == VEH_PLANE) lift += 60.0f;                        /* the plane flies */
+    float base = idx == VEH_BOAT ? 196.0f : 194.0f;
+    Xf body = xf(120 + m.dx - any * 10.0f, base - 50.0f * s - lift, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot * .5f);
+    draw_vehicle(&body, idx, any, t, &p);
+    if (a < .9f && !sleeping && !item_card_up(now))
+        offer_top(vehicle_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
+}
+
 static void stage_drums(uint32_t now, float t)
 {
     set_daylight(knob_night);
@@ -647,6 +675,7 @@ static void display_frame(void)
     case BANK_ANIMALS: stage_animals(now, t); break;
     case BANK_INSTRUMENTS: stage_instruments(now, t); break;
     case BANK_DRUMS: stage_drums(now, t); break;
+    case BANK_VEHICLES: stage_vehicles(now, t); break;
     default: stage_songs(now, t); break;
     }
     effects(now, t);

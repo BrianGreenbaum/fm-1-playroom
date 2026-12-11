@@ -9,7 +9,8 @@
 #define SONG_OWNER 200
 #define TOY_COUNT 2
 
-enum { SRC_ANIMAL, SRC_INST, SRC_DRUM };
+enum { SRC_ANIMAL, SRC_INST, SRC_DRUM, SRC_VEHICLE };
+enum { VEH_CAR, VEH_TRAIN, VEH_FIRE, VEH_PLANE, VEH_BOAT, VEH_BIKE, VEH_TRACTOR, VEH_ROCKET, VEH_COUNT };
 enum { INST_PIANO, INST_GUITAR, INST_BANJO, INST_VIOLIN, INST_XYLO, INST_FLUTE, INST_TRUMPET, INST_MUSICBOX,
        INST_SAX, INST_BASS, INST_EGUITAR, INST_COUNT };
 enum { KIT_TOY, KIT_BONGO, KIT_POTS, KIT_BODY, KIT_ROCK, KIT_MARCH, KIT_STEEL, KIT_LATIN, KIT_COUNT };
@@ -529,6 +530,88 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                     v->ph[0] -= 64.0f;
                 if (t > 3.0f)
                     v->on = 0;
+                break;
+            }
+            }
+        } else if (v->kind == SRC_VEHICLE) {
+            /* vehicles, every one played at the key's pitch */
+            float dt = dt0;
+            switch (v->idx) {
+            case VEH_CAR: {                                    /* beep beep: two horns a third apart */
+                float s = saw(&v->ph[0], dt) + saw(&v->ph[1], dt * 1.26f);
+                v->lp += .22f * (s - v->lp);
+                v->lp2 += .5f * (v->lp - v->lp2);
+                out = v->lp2 * fm_minf(1.0f, t * 200.0f) * .45f;
+                if (!v->gate) rel *= release_step(.06f);
+                break;
+            }
+            case VEH_TRAIN: {                                  /* a steam whistle chord with breath */
+                float scoop = fm_exp2f(-.08f * fm_expf(-t * 12.0f));
+                float s = sine_step(&v->ph[0], dt * scoop) + .8f * sine_step(&v->ph[1], dt * scoop * 1.19f) +
+                          .6f * sine_step(&v->ph[2], dt * scoop * 1.5f);
+                v->lp += .15f * (frand() - v->lp);
+                float a = fm_minf(1.0f, t * 12.0f);
+                out = (s * .32f + v->lp * .5f) * a;
+                if (!v->gate) rel *= release_step(.3f);
+                break;
+            }
+            case VEH_FIRE: {                                   /* wee-oo: the siren wails up and down */
+                float u = t * .9f - fm_floorf(t * .9f), tri = u < .5f ? u * 2.0f : 2.0f - u * 2.0f;
+                float d = dt * fm_exp2f(tri * .6f);
+                float s = sine_step(&v->ph[0], d);
+                out = (s + .25f * fm_sin_turns(3.0f * v->ph[0])) * fm_minf(1.0f, t * 40.0f) * .5f;
+                if (!v->gate) rel *= release_step(.2f);
+                break;
+            }
+            case VEH_PLANE: {                                  /* a fly-by: engine hum and a whoosh that swells and dips in pitch */
+                float k = fm_minf(t / 1.8f, 1.0f), swell = fm_sin_turns(k * .5f);
+                float d = dt * .5f * (1.06f - .12f * k);
+                float s = saw(&v->ph[0], d);
+                v->lp += .08f * (s - v->lp);
+                float nz = frand();
+                v->lp2 += (.05f + .2f * swell) * (nz - v->lp2);
+                out = (v->lp * .6f + v->lp2 * .7f) * swell;
+                if (t > 1.8f) v->on = 0;
+                break;
+            }
+            case VEH_BOAT: {                                   /* toot: a deep, slow foghorn */
+                float s = saw(&v->ph[0], dt * .5f) + saw(&v->ph[1], dt * .5f * 1.003f);
+                v->lp += .06f * (s - v->lp);
+                v->lp2 += .3f * (v->lp - v->lp2);
+                out = v->lp2 * fm_minf(1.0f, t * 5.0f) * .7f;
+                if (!v->gate) rel *= release_step(.4f);
+                break;
+            }
+            case VEH_BIKE: {                                   /* ring ring: a little bell struck twice */
+                float out2 = 0;
+                for (int strike = 0; strike < 2; ++strike) {
+                    float u = t - .18f * (float)strike;
+                    if (u < 0) continue;
+                    float p = u * v->freq * 2.0f;
+                    out2 += (fm_sin_turns(p) * fm_expf(-u * 3.0f) + .5f * fm_sin_turns(p * 2.76f) * fm_expf(-u * 6.0f) +
+                             .25f * fm_sin_turns(p * 5.4f) * fm_expf(-u * 12.0f)) * fm_minf(1.0f, u * 800.0f);
+                }
+                out = out2 * .35f;
+                if (t > 1.6f) v->on = 0;
+                break;
+            }
+            case VEH_TRACTOR: {                                /* putt-putt: the engine thumps faster on higher keys */
+                float rate = 5.0f + v->freq * (1.0f / 60.0f);
+                float local = t - fm_floorf(t * rate) / rate, env = fm_expf(-local * 28.0f);
+                float s = sine_step(&v->ph[0], dt * .5f);
+                v->lp += .2f * (frand() - v->lp);
+                out = (s * .8f + v->lp * .6f) * env * fm_minf(1.0f, t * 100.0f);
+                if (!v->gate) rel *= release_step(.12f);
+                break;
+            }
+            default: {                                         /* blast off: a roar and a tone that climbs */
+                float d = dt * .5f * fm_exp2f(fm_minf(t, 1.3f) * 2.4f);
+                float s = saw(&v->ph[0], d);
+                v->lp += .3f * (s - v->lp);
+                v->lp2 += .12f * (frand() - v->lp2);
+                float a = fm_minf(1.0f, t * 30.0f) * (t > 1.2f ? fm_expf(-(t - 1.2f) * 6.0f) : 1.0f);
+                out = (v->lp * .4f + v->lp2 * .9f) * a;
+                if (t > 1.9f) v->on = 0;
                 break;
             }
             }

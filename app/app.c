@@ -8,9 +8,9 @@
 #include "songs.c"
 #include "sound.c"
 
-enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_SONGS, BANK_COUNT };
-static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "SONGS"};
-static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, 8};
+enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_SONGS, BANK_COUNT };
+static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES", "SONGS"};
+static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, VEH_COUNT, 8};
 
 /* The Songs bank's singers. */
 static const uint8_t singer_kind[8] = {SRC_INST, SRC_INST, SRC_INST, SRC_INST, SRC_ANIMAL, SRC_ANIMAL, SRC_ANIMAL, SRC_ANIMAL};
@@ -45,6 +45,7 @@ static void current_source(int *kind, int *idx)
     case BANK_ANIMALS: *kind = SRC_ANIMAL; *idx = item; break;
     case BANK_INSTRUMENTS: *kind = SRC_INST; *idx = item; break;
     case BANK_DRUMS: *kind = SRC_DRUM; *idx = item; break;
+    case BANK_VEHICLES: *kind = SRC_VEHICLE; *idx = item; break;
     default: *kind = singer_kind[item]; *idx = singer_idx[item]; break;
     }
 }
@@ -55,7 +56,8 @@ static const char *item_name(void)
 {
     int kind, idx;
     current_source(&kind, &idx);
-    return kind == SRC_ANIMAL ? animal_names[idx] : kind == SRC_INST ? instrument_names[idx] : kit_names[idx];
+    return kind == SRC_ANIMAL ? animal_names[idx] : kind == SRC_INST ? instrument_names[idx] :
+           kind == SRC_VEHICLE ? vehicle_names[idx] : kit_names[idx];
 }
 
 

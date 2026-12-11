@@ -46,6 +46,53 @@ wait 50
 expect voices 1
 turn PRESET 1
 expect bank 3
+# Vehicles: each one sounds on a key.
+tapkey 7 100
+wait 50
+expect voices 1
+wait 1500
+tapkey 7 100
+wait 250
+shot veh_0.png
+turn ALGO 1
+wait 1500
+tapkey 9 100
+wait 250
+shot veh_1.png
+turn ALGO 1
+wait 1500
+tapkey 11 100
+wait 250
+shot veh_2.png
+turn ALGO 1
+wait 1500
+tapkey 7 100
+wait 250
+shot veh_3.png
+turn ALGO 1
+wait 1500
+tapkey 9 100
+wait 250
+shot veh_4.png
+turn ALGO 1
+wait 1500
+tapkey 11 100
+wait 250
+shot veh_5.png
+turn ALGO 1
+wait 1500
+tapkey 7 100
+wait 250
+shot veh_6.png
+turn ALGO 1
+wait 1500
+tapkey 9 100
+wait 250
+shot veh_7.png
+turn ALGO 1
+expect item 0
+turn PRESET 1
+expect bank 4
 turn PRESET 1
 expect bank 0
 # Knobs: size, silly, night, echo.
@@ -124,8 +171,8 @@ expect party 1
 wait 3000
 expect party 0
 # Songs bank: follow the lit keys (Twinkle starts C4 C4 G4).
-turn PRESET 3
-expect bank 3
+turn PRESET 4
+expect bank 4
 expect song 0
 expect teach 0
 tapkey 7 100
@@ -176,7 +223,7 @@ expect playing_song 1
 turn ALGO 1
 expect playing 1
 turn PRESET -1
-expect bank 3
+expect bank 4
 tap PLAY
 wait 100
 expect playing 0
