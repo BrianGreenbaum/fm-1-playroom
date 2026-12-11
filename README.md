@@ -48,7 +48,7 @@ Mashing six keys at once starts a party. After a minute without input, the chara
 python3 tools/preview.py
 ```
 
-Open the [local browser simulator](http://localhost:8815/emu/) and select **Switch on**. Click the keys or use the computer keyboard. The web build needs [Emscripten](https://emscripten.org/).
+Open the [local browser simulator](http://localhost:8820/emu/) and select **Switch on**. Click the keys or use the computer keyboard. The web build needs [Emscripten](https://emscripten.org/).
 
 ## Install on the FM-1
 
