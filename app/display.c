@@ -574,8 +574,8 @@ static void stage_songs(uint32_t now, float t)
     const Song *s = &songs[index];
     float ok = fm_minf(age_s(teach_ok_at, now), age_s(hit_at, now));
     float bump = ok < .5f ? fm_sin_turns(ok / .5f * .5f) : 0;
-    float sz = m.scale * 1.25f * (1.0f + .12f * bump);   /* no keyboard picture: the song's picture gets the room */
-    Xf star = xf(140 + m.dx, 92.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq) * m.flip, sz * (1.0f - m.sq), 0);
+    float sz = m.scale * .9f * (1.0f + .12f * bump);   /* the song's picture on the right, the sound on the left: side by side, no overlap */
+    Xf star = xf(176 + m.dx * .5f, 96.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq) * m.flip, sz * (1.0f - m.sq), 0);
     draw_song_picture(&star, (int)index, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
     /* the sound the song plays in, big in the front corner, as if it is playing the song */
     {
@@ -585,18 +585,18 @@ static void stage_songs(uint32_t now, float t)
         Pose ps = p;
         ps.mouth = 0;
         if (kind == SRC_ANIMAL) {
-            Xf a = xf(46, 172 + bob, .55f, .55f, 0);
+            Xf a = xf(58, 154 + bob, .58f, .58f, 0);
             draw_animal(&a, idx, &ps);
         } else if (kind == SRC_INST) {
             float zero[8] = {0};
-            Xf a = xf(50, 148 + bob, .5f, .5f, -.15f);
+            Xf a = xf(56, 112 + bob, .54f, .54f, 0);
             draw_instrument(&a, idx, zero, 0, 0, t);
         } else if (kind == SRC_VEHICLE) {
-            Xf a = xf(50, 150 + bob, .42f, .42f, 0);
+            Xf a = xf(60, 124 + bob, .46f, .46f, 0);
             draw_vehicle(&a, idx, 0, t, &ps);
         } else {
             float zero[NKEYS] = {0};
-            Xf a = xf(50, 146 + bob, .38f, .38f, 0);
+            Xf a = xf(60, 112 + bob, .4f, .4f, 0);
             draw_kit(&a, idx, zero, zero, t);
         }
     }
