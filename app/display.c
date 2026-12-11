@@ -410,31 +410,41 @@ static Pose pose_now(uint32_t now, float t, const Motion *m)
     return p;
 }
 
-/* Friends (K2): up to four little animals who sing along, each a beat behind the last.
-   back = 1 draws the two at the back (before the star of the show), 0 the two in front. */
+/* Friends (K2): up to four smaller copies of the sound you're playing, who sing along a moment
+   after each note. back = 1 draws the ones at the back (before the star of the show), 0 the ones in front. */
 static void friends_layer(uint32_t now, const Pose *base, int back, int songs)
 {
     int count = knob_friends;
     if (count <= 0) return;
-    int first = items[BANK_ANIMALS];
-    if (bank == BANK_SONGS) {
-        int kind, idx;
-        current_source(&kind, &idx);
-        if (kind == SRC_ANIMAL) first = idx;
-    }
+    int kind, idx;
+    current_source(&kind, &idx);
     static const float spot[4][3] = {{30, 208, .42f}, {210, 208, -.42f}, {80, 226, .32f}, {160, 226, -.32f}};
     static const float spot_songs[4][3] = {{20, 182, .27f}, {220, 182, -.27f}, {44, 177, .21f}, {196, 177, -.21f}};
+    float zero[NKEYS] = {0};
     for (int f = count; f >= 1; --f) {
         if ((songs && f >= 3) != (back != 0)) continue;   /* on stage all four stand in front; in Play Along two peek from behind */
         const float *at = songs ? spot_songs[f - 1] : spot[f - 1];
-        float a = age_s(hit_at, now) - .07f * (float)f;
+        float a = age_s(hit_at, now) - .05f * (float)f;
         float lift = hit_count ? bounce_lift(a) : 0, sq = hit_count ? bounce_squash(a) : 0;
         Pose ps = *base;
         ps.mouth = hit_count && a >= 0 && a < .45f ? .8f : 0;
-        ps.black = 0;
-        float sc = fm_fabsf(at[2]);
-        Xf x = xf(at[0], at[1] - lift * sc * 2.2f, at[2] * (1.0f + sq), sc * (1.0f - sq), 0);
-        draw_animal(&x, (first + 3 + 5 * f) % ANIMAL_COUNT, &ps);
+        float sc = fm_fabsf(at[2]), y = at[1] - lift * sc * 2.2f;
+        if (kind == SRC_ANIMAL) {
+            Xf x = xf(at[0], y, at[2] * (1.0f + sq), sc * (1.0f - sq), 0);
+            draw_animal(&x, idx, &ps);
+        } else if (kind == SRC_INST) {
+            float k = sc * .75f;
+            Xf x = xf(at[0], y - 62.0f * k, k * (1.0f + sq), k * (1.0f - sq), 0);
+            draw_instrument(&x, idx, zero, ps.mouth * .6f, 0, base->t);
+        } else if (kind == SRC_VEHICLE) {
+            float k = sc * .8f;
+            Xf x = xf(at[0], y - 50.0f * k, at[2] * .8f * (1.0f + sq), k * (1.0f - sq), 0);
+            draw_vehicle(&x, idx, ps.mouth * .6f, base->t, &ps);
+        } else {
+            float k = sc * .72f;
+            Xf x = xf(at[0], y - 70.0f * k, k * (1.0f + sq), k * (1.0f - sq), 0);
+            draw_kit(&x, idx, zero, zero, base->t);
+        }
     }
 }
 
