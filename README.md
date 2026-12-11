@@ -36,7 +36,7 @@ In the Songs bank with the song stopped, the next key of the tune blinks. Press 
 | FX, SEL, ENV, LFO, EDIT | Boing, pop, whoosh, siren and honk. |
 | GLO | Party. |
 | HOME, SAVE, ARP, SEQ, REC | Yawn, ta-da, sparkle, drum roll and zap. |
-| OCT−, OCT+ | Slide whistle down and up. |
+| OCT−, OCT+ | Move the keys down or up an octave, two each way. The lit button shows the keys are shifted. Songs and teaching are not affected. |
 | PLAY | Sing the selected song. |
 
 Mashing six keys at once starts a party. After a minute without input, the character takes a nap and snores for about 12 seconds, then sleeps quietly. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.

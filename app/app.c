@@ -25,6 +25,8 @@ static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST
 
 static uint8_t bank, items[BANK_COUNT], song;
 static unsigned teach_pos;
+static int octave;                     /* OCT- and OCT+: -2 .. +2 octaves for the panel keys */
+static const char *const octave_names[5] = {"LOW LOW", "LOW", "MIDDLE", "HIGH", "HIGH HIGH"};
 static uint32_t panel_buttons, panel_keys;
 static uint32_t last_input, wake_at, party_at, nap_at, snore_at;
 static uint32_t mash_times[MASH_COUNT];
@@ -62,6 +64,7 @@ void app_init(void)
     memset(items, 0, sizeof items);
     song = 0;
     teach_pos = 0;
+    octave = 0;
     knob_size = 50;
     knob_silly = 0;
     knob_night = 30;
@@ -132,7 +135,7 @@ static void preview_item(void)
         return;
     }
     sound_note_off(PREVIEW_OWNER);
-    sound_note_on(PREVIEW_OWNER, kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 53 : 65, .8f, 1);
+    sound_note_on(PREVIEW_OWNER, kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 53 : 65 + 12 * octave, .8f, 1);
     plat_unlock(lock);
 }
 
@@ -142,7 +145,7 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
     current_source(&kind, &idx);
     float v = .45f + .55f * (float)velocity / 127.0f;
     uint32_t lock = plat_lock();
-    sound_note_on((int)key, kind, idx, note, v, 0);
+    sound_note_on((int)key, kind, idx, note + 12 * octave, v, 0);
     int playing = song_playing;
     plat_unlock(lock);
     hit_key(key, now);
@@ -192,6 +195,15 @@ static void press_toy(unsigned button, uint32_t now)
     toy_start(kind);
     plat_unlock(lock);
     toy_visual(kind, now);
+}
+
+static void shift_octave(int step, uint32_t now)
+{
+    wake_up(now);
+    octave = clamp(octave + step, -2, 2);
+    show_card(octave_names[octave + 2], CARD_ITEM, now);
+    app_say(octave_names[octave + 2], NULL);
+    preview_item();
 }
 
 static void toggle_song(uint32_t now)
@@ -268,6 +280,8 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
             mid |= 1u << (slot * NKEYS / 5u);
     }
     uint32_t toys_lit = buttons & ~(1u << B_PLAY);
+    if (octave < 0) toys_lit |= 1u << B_OCTDN;      /* a lit OCT button says the keys are shifted */
+    if (octave > 0) toys_lit |= 1u << B_OCTUP;
     uint32_t button_dim = (((1u << NB) - 1u) & ~(1u << B_PLAY)) | LED_PLAY_GREEN;
     if (sleeping)
         button_dim = 0;
@@ -349,6 +363,8 @@ static void panel_input(void)
             song_index = song;
             plat_unlock(lock);
             toggle_song(now);
+        } else if (i == B_OCTDN || i == B_OCTUP) {
+            shift_octave(i == B_OCTUP ? 1 : -1, now);
         } else {
             press_toy(i, now);
         }
@@ -423,6 +439,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "song")) *got = song;
     else if (!strcmp(what, "playing")) *got = song_playing;
     else if (!strcmp(what, "teach")) *got = (int)teach_pos;
+    else if (!strcmp(what, "octave")) *got = octave;
     else if (!strcmp(what, "sleeping")) *got = sleeping;
     else if (!strcmp(what, "party")) *got = party_at && now - party_at < PARTY_MS;
     else if (!strcmp(what, "size")) *got = knob_size;
