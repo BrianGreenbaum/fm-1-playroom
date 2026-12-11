@@ -114,7 +114,19 @@ static float echo_in, echo_feedback, echo_wet, warm_lp_l, warm_coeff = 1, vib_ph
 static float block_mix[APP_BLOCK];
 
 /* Read by the render, written by the panel. */
-static volatile uint8_t knob_size = 50, knob_silly, knob_night = 30, knob_echo;
+static volatile uint8_t knob_size = 50, knob_silly, knob_night = 10, knob_echo;
+
+/* Knob 3 is the weather: sunny, rainy, snowy, sunset, night, centred on 10, 30, 50, 70 and 90.
+   Neighbouring zones blend, so the weights always add up to one. */
+enum { WX_SUN, WX_RAIN, WX_SNOW, WX_SUNSET, WX_NIGHT, WX_COUNT };
+static void weather_weights(int knob, float w[WX_COUNT])
+{
+    float k = fm_clampf((float)knob, 10.0f, 90.0f);
+    for (int i = 0; i < WX_COUNT; ++i)
+        w[i] = fm_clampf(1.0f - fm_fabsf(k - (10.0f + 20.0f * (float)i)) * .05f, 0, 1.0f);
+}
+static uint32_t ambience_hold;          /* samples of rain or crickets left after the last note */
+static float amb_env, rain_lp, rain_lp2, drip_amp, drip_phase, drip_freq, cricket_t;
 static float trem_phase, crush_hold;
 static unsigned crush_count;
 
@@ -276,6 +288,7 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
     e->key = (uint8_t)(owner < NKEYS ? owner : note - 53);
     e->song = owner == SONG_OWNER;
     ++note_serial;
+    ambience_hold = (uint32_t)(8.0f / INV_RATE);   /* the weather sounds for a while after playing, then rests */
 }
 
 /* A quick tap still gets a whole note: a key let go early is held until the note is this old. */
@@ -771,10 +784,12 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
     float trem_depth = silly > .25f ? (silly - .25f) * .75f : 0;
     unsigned crush = knob_silly > 60 ? 1u + (unsigned)(knob_silly - 60) / 8u : 1u;
     float steps = knob_silly > 60 ? 64.0f - (float)(knob_silly - 60) * .8f : 0;
-    float night = fm_clampf(((float)knob_night - 50.0f) * .02f, 0, 1.0f);   /* warm and soft from sunset on */
-    float cutoff = 14000.0f - 11000.0f * night;
+    float wx[WX_COUNT];
+    weather_weights(knob_night, wx);
+    /* bright in the sun, a little dull in the rain, soft and muffled in the snow, warm at sunset and night */
+    float cutoff = 14000.0f * wx[WX_SUN] + 8000.0f * wx[WX_RAIN] + 3800.0f * wx[WX_SNOW] + 5500.0f * wx[WX_SUNSET] + 3000.0f * wx[WX_NIGHT];
     warm_coeff = 1.0f - fm_expf(-6.2831853f * cutoff * INV_RATE);
-    float echo = (float)knob_echo * .01f;
+    float echo = fm_maxf((float)knob_echo * .01f, .3f * wx[WX_NIGHT]);   /* night adds a little room */
     echo_wet += .05f * (echo * .7f - echo_wet);
     echo_feedback += .05f * ((echo > 0 ? .25f + .4f * echo : 0) - echo_feedback);
     float gain = (float)master_q12 * (1.0f / 4096.0f) * 8300000.0f;
@@ -816,6 +831,38 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
             echo_head = (echo_head + 1u) & (ECHO_SIZE - 1u);
         }
         float y = x + tap * echo_wet;
+        /* weather sounds, quiet and only for a few seconds after playing: rain patter and crickets */
+        if (ambience_hold) --ambience_hold;
+        amb_env += ((ambience_hold ? 1.0f : 0) - amb_env) * .00005f;
+        if (amb_env > .001f) {
+            if (wx[WX_RAIN] > 0) {
+                float nz = frand();
+                rain_lp += .45f * (nz - rain_lp);
+                rain_lp2 += .04f * (rain_lp - rain_lp2);
+                float hiss = (rain_lp - rain_lp2) * .035f;
+                if (drip_amp < .002f && (noise_seed & 4095u) < 1u) {
+                    drip_amp = .05f;
+                    drip_freq = 900.0f + (float)(noise_seed >> 20) * 1.4f;
+                }
+                drip_phase += drip_freq * INV_RATE;
+                if (drip_phase >= 1.0f) drip_phase -= 1.0f;
+                drip_freq *= 1.00012f;
+                float drip = fm_sin_turns(drip_phase) * drip_amp;
+                drip_amp *= .9985f;
+                y += (hiss + drip) * wx[WX_RAIN] * amb_env;
+            }
+            if (wx[WX_NIGHT] > 0) {
+                cricket_t += INV_RATE;
+                if (cricket_t >= 1.4f) cricket_t -= 1.4f;
+                float c = 0;
+                for (int pulse = 0; pulse < 3; ++pulse) {
+                    float u = cricket_t - .045f * (float)pulse;
+                    if (u >= 0 && u < .03f)
+                        c = fm_sin_turns(u * 4300.0f) * fm_sin_turns(u * (1.0f / .03f) * .5f);
+                }
+                y += c * .018f * wx[WX_NIGHT] * amb_env;
+            }
+        }
         warm_lp_l += warm_coeff * (y - warm_lp_l);
         float out = clip(warm_lp_l * 1.1f) * gain;
         stereo[2 * n] = (int32_t)out;

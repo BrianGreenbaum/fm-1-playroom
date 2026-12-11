@@ -58,6 +58,7 @@ static void character_changed(uint32_t now)
     frame_pending = 1;
 }
 
+static float wrapf(float x, float m) { return x - fm_floorf(x / m) * m; }
 static float age_s(uint32_t at, uint32_t now) { return at ? (float)(now - at) * .001f : 99.0f; }
 
 static struct { const char *word; uint32_t at; uint8_t paper, ink; } top;
@@ -95,7 +96,7 @@ static void sky(uint32_t now, int songs_stage)
     Xf screen = xf(0, 0, 1, 1, 0);
     paper_still = 1;
     if (night_mode) {
-        unsigned stars = songs_stage ? 12u : 4u + (unsigned)(sky_time - 80) * 8u / 20u;
+        unsigned stars = songs_stage ? 12u : 4u + (unsigned)(wx_w[WX_NIGHT] * 8.0f);
         for (unsigned i = 0; i < stars; ++i) {
             uint32_t h = i * 2654435761u;
             float x = 12.0f + (float)(h % 216u), y = 10.0f + (float)((h >> 8) % (songs_stage ? 140u : 90u));
@@ -107,14 +108,22 @@ static void sky(uint32_t now, int songs_stage)
             circle(&screen, 207, 34, 15, C_BG, 0);
         }
     } else {
-        /* the sun rises low on the left, rides high at midday and sets low on the right */
-        float u = (float)sky_time * (1.0f / 80.0f);
-        float sx = 26.0f + 188.0f * u, sy = 70.0f - 40.0f * fm_sin_turns(u * .5f);
-        circle(&screen, sx, sy, sky_time > 58 ? 19.0f : 17.0f, sky_time > 58 ? C_ORANGE : C_YELLOW, 1);
+        /* the sun rides high when it is sunny and sinks low and orange at sunset; rain and snow hide it */
+        if (wx_w[WX_SUN] > .5f)
+            circle(&screen, 190, 42, 18, C_YELLOW, 1);
+        else if (wx_w[WX_SUNSET] > .5f)
+            circle(&screen, 194, 150, 26, C_ORANGE, 0);
         float cx = (float)((now / 250u) % 320u) - 40.0f;
         paper_still = 0;
-        ellipse(&screen, cx, 52, 20, 9, C_LIGHT, 0);
-        ellipse(&screen, cx + 14, 46, 13, 9, C_LIGHT, 0);
+        int grey = wx_w[WX_RAIN] > .5f, snow = wx_w[WX_SNOW] > .5f;
+        unsigned clouds = grey ? 3u : snow ? 2u : 1u;
+        for (unsigned i = 0; i < clouds; ++i) {
+            float x = cx + (float)i * 100.0f, y = grey ? 30.0f + (float)(i & 1u) * 10.0f : 52.0f;
+            if (x > 280.0f) x -= 320.0f;
+            float k = grey ? 1.5f : 1.0f;
+            ellipse(&screen, x, y, 20 * k, 9 * k, grey ? C_GREY : C_LIGHT, 0);
+            ellipse(&screen, x + 14 * k, y - 6 * k, 13 * k, 9 * k, grey ? C_DGREY : C_LIGHT, 0);
+        }
         paper_still = 1;
     }
 }
@@ -126,8 +135,12 @@ static void ground(int style)
     if (style == 0) {
         float hill[] = {0, 190, 60, 178, 120, 174, 180, 178, 240, 188, 244, 244, -4, 244};
         poly(&screen, hill, 7, C_GR, 0);
-        for (unsigned i = 0; i < 6; ++i)
-            circle(&screen, 18.0f + (float)i * 42.0f, 214.0f + (float)(i & 1u) * 12.0f, 3, i & 1u ? C_PINK : C_YELLOW, 0);
+        if (wx_w[WX_RAIN] > .5f)                    /* puddles */
+            for (unsigned i = 0; i < 3; ++i)
+                ellipse(&screen, 34.0f + (float)i * 86.0f, 218.0f + (float)(i & 1u) * 10.0f, 20, 4, C_BLUE, 0);
+        else if (wx_w[WX_SNOW] < .5f)               /* flowers, buried in the snow */
+            for (unsigned i = 0; i < 6; ++i)
+                circle(&screen, 18.0f + (float)i * 42.0f, 214.0f + (float)(i & 1u) * 12.0f, 3, i & 1u ? C_PINK : C_YELLOW, 0);
     } else {
         rounded(&screen, -4, 200, 248, 48, 0, style == 1 ? C_WOOD : C_GR, 0);
         stroke(&screen, 0, 200, 240, 200, 3, C_SH);
@@ -153,6 +166,25 @@ static void effects(uint32_t now, float t)
         }
         if (pa < 1.6f)
             offer_top("PARTY!", party_at, 1.6f, C_YELLOW, C_DARK, now);
+    }
+    /* Weather in front of everyone: rain streaks and drifting snowflakes */
+    if (wx_w[WX_RAIN] > .1f) {
+        unsigned n = (unsigned)(34.0f * wx_w[WX_RAIN]);
+        for (unsigned i = 0; i < n; ++i) {
+            uint32_t h = (i + 1u) * 2654435761u;
+            float y = wrapf((float)(h >> 8 & 255u) + (float)now * .32f, 260.0f) - 20.0f;
+            float x = wrapf((float)(h % 240u) - y * .2f + 240.0f, 240.0f);
+            stroke(&screen, x, y, x - 3.0f, y + 12.0f, 2, C_LIGHT);
+        }
+    }
+    if (wx_w[WX_SNOW] > .1f) {
+        unsigned n = (unsigned)(30.0f * wx_w[WX_SNOW]);
+        for (unsigned i = 0; i < n; ++i) {
+            uint32_t h = (i + 1u) * 2246822519u;
+            float y = wrapf((float)(h >> 8 & 255u) + (float)now * (.025f + (float)(h & 7u) * .004f), 250.0f) - 8.0f;
+            float x = (float)(h % 240u) + fm_sin_turns(t * .3f + (float)i * .17f) * 8.0f;
+            circle(&screen, x, y, 2.0f + (float)(h >> 3 & 1u), C_LIGHT, 0);
+        }
     }
     /* Silly past a quarter: every note throws a little burst of confetti, more as the knob goes up */
     float silly = (float)knob_silly * .01f, ha = age_s(hit_at, now);
@@ -331,6 +363,13 @@ static Motion motion(uint32_t now, float t)
         m.lift += bounce_lift(a) * .6f;
     }
     m.sq += sleeping ? .03f * fm_sin_turns(t * .25f) : .015f * fm_sin_turns(t * .4f);
+    /* the cast feels the weather: a happy hop in the sun, a shiver in the snow, slow and sleepy at night */
+    if (!sleeping && a > 1.0f && bank != BANK_SONGS) {
+        float hop = t - 2.8f * fm_floorf(t / 2.8f);
+        m.lift += bounce_lift(hop) * .35f * wx_w[WX_SUN];
+        m.dx += jitter(paper_step * 17u) * 3.0f * wx_w[WX_SNOW];
+        m.sq += .03f * fm_sin_turns(t * .2f) * wx_w[WX_NIGHT];
+    }
     m.scale = size * (.4f + .6f * in);
     return m;
 }
@@ -339,6 +378,7 @@ static Pose pose_now(uint32_t now, float t, const Motion *m)
 {
     Pose p = {.t = t, .mouth = m->mouth, .black = hit_black};
     p.eyes_shut = sleeping || fm_fabsf(t - 3.4f * fm_floorf(t / 3.4f)) < .13f;
+    p.sleepy = bank != BANK_SONGS && wx_w[WX_NIGHT] > .5f;
     p.googly = knob_silly > 25 ? (float)(knob_silly - 25) * (1.0f / 75.0f) : 0;
     (void)now;
     return p;
@@ -365,6 +405,24 @@ static void stage_animals(uint32_t now, float t)
     }
     Xf body = xf(120 + m.dx + (animal == AN_ELEPHANT ? 6.0f : 0), 198.0f - m.lift, m.scale * (1.0f + m.sq) * m.flip, m.scale * (1.0f - m.sq), m.rot);
     draw_animal(&body, animal, &p);
+    if (wx_w[WX_RAIN] > .5f && !sleeping) {        /* rainy: an umbrella over the star of the show */
+        static const uint8_t heights[ANIMAL_COUNT] = {110, 90, 95, 95, 100, 70, 80, 105, 90, 125, 70, 108, 120, 115, 105, 110};
+        float ux = 120.0f + m.dx + 30.0f * m.scale, uy = 198.0f - m.lift - ((float)heights[animal] + 16.0f) * m.scale, r = 50.0f * m.scale;
+        Xf u = xf(ux, uy, 1, 1, m.rot * .5f - .2f);   /* held from behind, tipped over the head */
+        float canopy[2 * 13];
+        for (unsigned i = 0; i <= 12u; ++i) {
+            canopy[2 * i] = -fm_sin_turns((float)i / 24.0f + .25f) * r;
+            canopy[2 * i + 1] = -fm_sin_turns((float)i / 24.0f) * r * .7f;
+        }
+        stroke(&u, 0, -r * .7f, 0, r * .9f, 3, C_DARK);
+        stroke(&u, 0, r * .9f, 6, r * .9f + 6, 3, C_DARK);
+        poly(&u, canopy, 13, C_RED, 1);
+        for (int i = -1; i <= 1; i += 2) {
+            const float stripe[6] = {0, -r * .7f, (float)i * r * .35f, 0, (float)i * r * .12f, 0};
+            poly(&u, stripe, 3, C_YELLOW, 0);
+        }
+        circle(&u, 0, -r * .7f - 3, 3, C_DARK, 0);
+    }
     float a = age_s(hit_at, now);
     if (a < .9f && !sleeping && !item_card_up(now))
         offer_top(animal_words[animal], hit_at, .9f, C_LIGHT, C_DARK, now);

@@ -4,7 +4,7 @@ expect canvas_cuts 0
 expect bank 0
 expect item 0
 expect size 50
-expect night 30
+expect night 10
 # An animal key sounds and counts a note.
 tapkey 7 100
 wait 200
@@ -68,7 +68,30 @@ shot silly_3.png
 wait 1500
 turn K2 -22
 expect silly 12
-turn K3 -5
+# K3 weather: sunny, rainy, snowy, sunset, night.
+wait 1500
+tapkey 7 100
+wait 600
+shot wx_sunny.png
+turn K3 5
+expect night 30
+wait 1500
+tapkey 9 100
+wait 600
+shot wx_rainy.png
+turn K3 5
+expect night 50
+wait 1500
+shot wx_snowy.png
+turn K3 5
+expect night 70
+wait 1500
+shot wx_sunset.png
+turn K3 5
+expect night 90
+wait 1500
+shot wx_night.png
+turn K3 -20
 expect night 10
 turn K4 1
 expect echo 4

@@ -65,18 +65,18 @@ static void paper_palette(void)
         ink_swapped[i] = swap16(paper_rgb[i]);
 }
 
-/* Knob 3 moves the sky through the day: dawn, day, golden afternoon, sunset, dusk, night.
-   Each stop gives the sky, the grass and the shadow colour; values between stops are blended. */
-static const uint8_t day_stops[6][10] = {
-    /* knob, sky rgb, grass rgb, shadow rgb */
-    {0,   248, 196, 182,  150, 188, 140,  196, 140, 128},
-    {30,  246, 215, 167,  140, 192, 132,  185, 143,  98},
-    {50,  250, 206, 132,  132, 180, 112,  186, 128,  76},
-    {66,  240, 146, 102,  112, 146,  98,  164,  90,  70},
-    {82,  128,  86, 138,   82, 104,  92,   66,  48,  90},
-    {100,  59,  53,  97,   78, 107,  90,   38,  32,  70},
+/* Knob 3 is the weather. Each zone gives the sky, the grass (snow, in winter) and the shadow colour;
+   between zone centres the colours blend, as the weights do. */
+static const uint8_t weather_rgb[WX_COUNT][9] = {
+    /* sky rgb, grass rgb, shadow rgb */
+    {246, 215, 167,  140, 192, 132,  185, 143,  98},   /* sunny */
+    {164, 178, 196,  100, 148, 112,  112, 118, 138},   /* rainy */
+    {212, 220, 236,  248, 249, 252,  158, 166, 192},   /* snowy */
+    {240, 146, 102,  112, 146,  98,  164,  90,  70},   /* sunset */
+    { 59,  53,  97,   78, 107,  90,   38,  32,  70},   /* night */
 };
-static uint8_t sky_time = 30;
+static uint8_t sky_time = 10;
+static float wx_w[WX_COUNT] = {1};
 static uint16_t day_bg, day_gr, day_sh;
 
 static void set_daylight(int knob)
@@ -84,18 +84,15 @@ static void set_daylight(int knob)
     if (knob < 0) knob = 0;
     if (knob > 100) knob = 100;
     sky_time = (uint8_t)knob;
-    unsigned i = 0;
-    while (i < 4u && knob > day_stops[i + 1][0])
-        ++i;
-    const uint8_t *a = day_stops[i], *b = day_stops[i + 1];
-    float f = (float)(knob - a[0]) / (float)(b[0] - a[0]);
-    uint8_t c[9];
-    for (unsigned k = 0; k < 9; ++k)
-        c[k] = (uint8_t)((float)a[k + 1] + ((float)b[k + 1] - (float)a[k + 1]) * f + .5f);
-    day_bg = swap16(RGB(c[0], c[1], c[2]));
-    day_gr = swap16(RGB(c[3], c[4], c[5]));
-    day_sh = swap16(RGB(c[6], c[7], c[8]));
-    night_mode = knob >= 80;
+    weather_weights(knob, wx_w);
+    float c[9] = {0};
+    for (unsigned i = 0; i < WX_COUNT; ++i)
+        for (unsigned k = 0; k < 9; ++k)
+            c[k] += (float)weather_rgb[i][k] * wx_w[i];
+    day_bg = swap16(RGB((uint8_t)(c[0] + .5f), (uint8_t)(c[1] + .5f), (uint8_t)(c[2] + .5f)));
+    day_gr = swap16(RGB((uint8_t)(c[3] + .5f), (uint8_t)(c[4] + .5f), (uint8_t)(c[5] + .5f)));
+    day_sh = swap16(RGB((uint8_t)(c[6] + .5f), (uint8_t)(c[7] + .5f), (uint8_t)(c[8] + .5f)));
+    night_mode = wx_w[WX_NIGHT] > .5f;
 }
 
 static uint16_t ink(int color)
