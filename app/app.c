@@ -362,8 +362,11 @@ static void panel_input(void)
     if (knob[0]) turn_knob(&knob_size, knob[0], "SIZE", now);
     if (knob[1]) turn_knob(&knob_silly, knob[1], "SILLY", now);
     if (knob[2]) {
-        int v = clamp((int)knob_night + knob[2] * 4, 0, 100);
-        turn_knob(&knob_night, knob[2], v < 20 ? "SUNNY" : v < 40 ? "RAINY" : v < 60 ? "SNOWY" : v < 80 ? "SUNSET" : "NIGHT", now);
+        /* five weathers, one per click: no in-between stops */
+        static const char *const weather_names[5] = {"SUNNY", "RAINY", "SNOWY", "SUNSET", "NIGHT"};
+        int zone = clamp(((int)knob_night - 10 + 10) / 20 + (knob[2] > 0 ? 1 : -1), 0, 4);
+        knob_night = (uint8_t)(10 + zone * 20);
+        show_meter(weather_names[zone], knob_night, now);
     }
     if (knob[3]) turn_knob(&knob_echo, knob[3], "ECHO", now);
 

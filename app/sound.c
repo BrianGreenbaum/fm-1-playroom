@@ -12,7 +12,7 @@
 enum { SRC_ANIMAL, SRC_INST, SRC_DRUM, SRC_VEHICLE };
 enum { VEH_CAR, VEH_TRAIN, VEH_FIRE, VEH_PLANE, VEH_BOAT, VEH_BIKE, VEH_TRACTOR, VEH_ROCKET, VEH_COUNT };
 enum { INST_PIANO, INST_GUITAR, INST_BANJO, INST_VIOLIN, INST_XYLO, INST_FLUTE, INST_TRUMPET, INST_MUSICBOX,
-       INST_SAX, INST_BASS, INST_EGUITAR, INST_COUNT };
+       INST_SAX, INST_BASS, INST_EGUITAR, INST_CLARINET, INST_COUNT };
 enum { KIT_TOY, KIT_BONGO, KIT_POTS, KIT_BODY, KIT_ROCK, KIT_MARCH, KIT_STEEL, KIT_LATIN, KIT_COUNT };
 enum { AN_COW, AN_DUCK, AN_CAT, AN_DOG, AN_SHEEP, AN_FROG, AN_BIRD, AN_LION, AN_PIG, AN_HORSE, AN_CHICK, AN_OWL,
        AN_ELEPHANT, AN_DONKEY, AN_GOAT, AN_ROOSTER, ANIMAL_COUNT };
@@ -136,7 +136,7 @@ static void weather_weights(int knob, float w[WX_COUNT])
 }
 static uint32_t ambience_hold;          /* samples of rain or crickets left after the last note */
 static float amb_env, rain_lp, rain_lp2, drip_amp, drip_phase, drip_freq, cricket_t;
-static float trem_phase, crush_hold;
+static float trem_phase, crush_hold, wah_phase, wah_lp, wah_bp, ring_phase;
 static unsigned crush_count;
 
 /* Note events for the picture, filled by both the keys and the song player. */
@@ -444,17 +444,23 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 break;
             }
             case INST_SAX: {
-                float wob = t > .3f ? fm_sin_turns(t * 5.2f) * .009f * fm_minf(1.0f, (t - .3f) * 3.0f) : 0;
-                float d = dt * (1.0f + wob);
+                /* a smoky, breathy tenor: a scoop up into the note, a wide slow vibrato, a honky
+                   vocal formant around 1 kHz and plenty of air, nothing like the trumpet's bright buzz */
+                float scoop = fm_exp2f(-.09f * fm_expf(-t * 9.0f));   /* about a semitone below, sliding up */
+                float wob = t > .25f ? fm_sin_turns(t * 4.6f) * .016f * fm_minf(1.0f, (t - .25f) * 2.0f) : 0;
+                float d = dt * scoop * (1.0f + wob);
                 float s1 = saw(&v->ph[0], d);
-                float ph2 = v->ph[0] + .42f;                       /* two saws apart make a reedy pulse */
+                float ph2 = v->ph[0] + .3f;
                 if (ph2 >= 1.0f) ph2 -= 1.0f;
-                float pulse = s1 - (2.0f * ph2 - 1.0f);
-                float a = fm_minf(1.0f, t * 22.0f) * (.88f + .12f * fm_expf(-t * 5.0f));
-                float cut = .10f + .22f * a * vel;
-                v->lp += cut * (pulse - v->lp);
-                v->lp2 += .45f * (v->lp - v->lp2);
-                out = (v->lp2 * .7f + frand() * .02f * a) * a;
+                float reed = s1 - (2.0f * ph2 - 1.0f);
+                float a = fm_minf(1.0f, t * 14.0f) * (.85f + .15f * fm_expf(-t * 4.0f));
+                v->lp += (.06f + .1f * a * vel) * (reed - v->lp);          /* dark */
+                float F = .15f;                                              /* ~1 kHz honk */
+                v->decay += F * v->aux;
+                float hp = v->lp - v->decay - .35f * v->aux;
+                v->aux += F * hp;
+                v->lp2 += .3f * (frand() - v->lp2);
+                out = (v->lp * .35f + v->aux * .35f + v->lp2 * .06f * (.6f + .4f * a)) * a;
                 if (!v->gate)
                     rel *= release_step(.15f);
                 break;
@@ -511,13 +517,33 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
             case INST_TRUMPET: {
                 float scoop = fm_exp2f(-.12f * fm_expf(-t * 40.0f)) * (1.0f + (t > .35f ? fm_sin_turns(t * 5.5f) * .006f * fm_minf(1.0f, (t - .35f) * 2.5f) : 0));
                 float s = saw(&v->ph[0], dt * scoop);
-                float a = fm_minf(1.0f, t * 30.0f) * (.82f + .18f * fm_expf(-t * 6.0f));
-                float cut = .05f + .30f * a * (.8f + .2f * vel);
+                /* bright, buzzy brass: the filter blares wide open at the start, then settles bright */
+                float a = fm_minf(1.0f, t * 40.0f) * (.82f + .18f * fm_expf(-t * 6.0f));
+                float cut = fm_minf(.95f, .35f + .5f * fm_expf(-t * 10.0f) * vel + .1f * a);
                 v->lp += cut * (s - v->lp);
                 v->lp2 += cut * (v->lp - v->lp2);
-                out = v->lp2 * a * .8f;
+                float x = v->lp2 * 1.8f;
+                out = x / (1.0f + fm_fabsf(x)) * a * .7f;
                 if (!v->gate)
                     rel *= release_step(.2f);
+                break;
+            }
+            case INST_CLARINET: {
+                /* hollow and woody: a square wave (odd harmonics only), soft and round, a touch of breath */
+                float wob = t > .4f ? fm_sin_turns(t * 5.0f) * .004f : 0;
+                float d = dt * (1.0f + wob);
+                float s1 = saw(&v->ph[0], d);
+                float ph2 = v->ph[0] + .5f;
+                if (ph2 >= 1.0f) ph2 -= 1.0f;
+                float sq = s1 - (2.0f * ph2 - 1.0f);
+                float a = fm_minf(1.0f, t * 18.0f);
+                float cut = .12f + .12f * vel;
+                v->lp += cut * (sq - v->lp);
+                v->lp2 += cut * (v->lp - v->lp2);
+                v->aux += .2f * (frand() - v->aux);
+                out = (v->lp2 * .36f + v->aux * .025f * a) * a;
+                if (!v->gate)
+                    rel *= release_step(.12f);
                 break;
             }
             default: {   /* music box */
@@ -881,9 +907,13 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
     if (vib_phase >= 1.0f)
         vib_phase -= 1.0f;
     float silly = (float)knob_silly * .01f;
-    float vib = fm_exp2f(fm_sin_turns(vib_phase) * silly * .12f);   /* up to about 1.5 semitones of wobble */
+    float vib = fm_exp2f(fm_sin_turns(vib_phase) * silly * .2f);   /* up to about 1.5 semitones of wobble */
     /* Silly also brings a wah-wah tremolo from a quarter of the way, and a crunchy toy-robot voice past 60 */
     float trem_depth = silly > .25f ? (silly - .25f) * .75f : 0;
+    /* past 40 a wah-wah filter sweeps the sound, past 50 it goes fuzzy, past 80 an alien ring-modulator joins */
+    float wah = silly > .4f ? fm_minf(1.0f, (silly - .4f) * 3.0f) : 0;
+    float fuzz = silly > .5f ? 1.0f + (silly - .5f) * 16.0f : 0;
+    float ring = silly > .8f ? (silly - .8f) * 5.0f : 0;
     unsigned crush = knob_silly > 60 ? 1u + (unsigned)(knob_silly - 60) / 8u : 1u;
     float steps = knob_silly > 60 ? 64.0f - (float)(knob_silly - 60) * .8f : 0;
     float wx[WX_COUNT];
@@ -907,6 +937,24 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
             trem_phase += 6.5f * INV_RATE;
             if (trem_phase >= 1.0f) trem_phase -= 1.0f;
             x *= 1.0f - trem_depth * (.5f + .5f * fm_sin_turns(trem_phase));
+        }
+        if (wah > 0) {
+            wah_phase += 1.6f * INV_RATE;
+            if (wah_phase >= 1.0f) wah_phase -= 1.0f;
+            float F = 6.2831853f * (350.0f + 1900.0f * (.5f + .5f * fm_sin_turns(wah_phase))) * INV_RATE;
+            wah_lp += F * wah_bp;
+            float hp = x - wah_lp - .22f * wah_bp;
+            wah_bp += F * hp;
+            x += (wah_bp * 1.4f - x) * wah;
+        }
+        if (fuzz > 0) {
+            float d = x * fuzz;
+            x = d / (1.0f + fm_fabsf(d)) * .35f;
+        }
+        if (ring > 0) {
+            ring_phase += 190.0f * INV_RATE;
+            if (ring_phase >= 1.0f) ring_phase -= 1.0f;
+            x *= 1.0f - ring + ring * fm_sin_turns(ring_phase) * 1.6f;
         }
         if (crush > 1u) {
             if (++crush_count >= crush) {

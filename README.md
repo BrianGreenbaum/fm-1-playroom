@@ -15,7 +15,7 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 | Bank | Choices |
 | --- | --- |
 | Animals | Cow, duck, cat, dog, sheep, frog, bird, lion, pig, horse, chick, owl, elephant, donkey, goat and rooster. One animal sings at a time, and each new key cuts the last call short so runs sound like a tune. Calls with a clear pitch are tuned so each key plays its real note. The pig uses a second call on the black keys. |
-| Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet, music box, saxophone, bass and electric guitar. The piano has two detuned strings and a felt hammer, the violin two bowed strings, the trumpet and flute a late vibrato, and everything plays in a small room reverb. |
+| Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet, music box, saxophone, bass, electric guitar and clarinet. The sax is breathy and honky with a wide vibrato, the trumpet bright and buzzy, the clarinet hollow and woody. The piano has two detuned strings and a felt hammer, the violin two bowed strings, the trumpet and flute a late vibrato, and everything plays in a small room reverb. |
 | Drums | Only the lit keys play drums: C, D, E, F and G, twice an octave apart, one drum each. Kits: toy drums (bass, snare, deep boom tom, bright pop tom, cymbal), bongos, pots and pans, body band, rock drums (kick, snare, hi-hat, tom, crash), marching band (bass drum, snare, rim click, cymbal, triangle), steel drum, and Latin drums (deep tumba, high conga slap, cowbell, shaker, tambourine). |
 | Vehicles | Car (beep beep horn), train (steam whistle), fire truck (siren), plane (fly-by), boat (foghorn), bike (bell), tractor (putt-putt engine that thumps faster on higher keys) and rocket (blast off). Every key plays the sound at its own pitch, so songs work on vehicles too. |
 | Songs | Twinkle Twinkle, Mary's Lamb, Old MacDonald, Row Your Boat, Happy Birthday, London Bridge, Frère Jacques and Itsy Bitsy Spider. |
@@ -24,15 +24,15 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 
 Turn **SELECT** to choose a song. Press **PLAY** and Playroom sings it, lighting the current key brightly and the next one dimly. Change the sound with PRESETS or ALGORITHM and the song carries on in the new sound. Press PLAY again to stop.
 
-In the Songs bank, each song has its own picture (a star, a schoolhouse, a barn, a rowing boat, a cake, a bridge, a bell and a spider), none of them a character from the other banks. With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. Finishing the whole song throws a party.
+In the Songs bank, each song has its own picture (a star, a schoolhouse, a barn, a rowing boat, a cake, a bridge, a bell and a spider), none of them a character from the other banks. With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. The top corner shows the sound the song plays in (pick it with ALGORITHM). Finishing the whole song throws a party.
 
 ## Knobs and buttons
 
 | Control | What it does |
 | --- | --- |
 | K1 | Size. Bigger characters with lower voices, smaller with higher, in whole semitones. |
-| K2 | Silly. A little: notes swoop into place, voices wobble and characters sway. Past a quarter: googly eyes, confetti on every note and a wah-wah tremolo. Past halfway: characters turn round like paper dolls. Past 60: a crunchy toy-robot voice. |
-| K3 | Weather: sunny, rainy, snowy, sunset and night, blending between them. Sunny is bright and the characters hop happily. Rainy brings grey clouds, rain, puddles, an umbrella and a soft rain patter. Snowy turns the ground white with falling flakes; characters shiver and the sound goes soft and muffled. Sunset is warm and orange. Night has the moon and stars, sleepy eyes, a little echo and crickets. Weather sounds play only for a few seconds after you play. |
+| K2 | Silly. A little: notes swoop into place, voices wobble and things sway. Past a quarter: googly eyes (instruments too), a burst on every note (confetti for animals and songs, hearts for instruments, stars for drums, a rainbow trail for vehicles) and a tremolo. Past 40: a wah-wah sweep. Past halfway: fuzz, and each bank's own trick (animals turn like paper dolls, instruments go to jelly, drums jump off the floor, vehicles pop wheelies, song pictures spin). Past 60: a crunchy robot voice; past 80: an alien ring-modulator. |
+| K3 | Weather: one click per weather, sunny, rainy, snowy, sunset and night. It applies on the Songs screen too. Sunny is bright and the characters hop happily. Rainy brings grey clouds, rain, puddles, an umbrella and a soft rain patter. Snowy turns the ground white with falling flakes; characters shiver and the sound goes soft and muffled. Sunset is warm and orange. Night has the moon and stars, sleepy eyes, a little echo and crickets. Weather sounds play only for a few seconds after you play. |
 | K4 | Echo. Repeats each note, and the art bounces again. |
 | FX, SEL, ENV, LFO, EDIT | Boing, pop, whoosh, siren and honk. |
 | GLO | Party. |
