@@ -24,7 +24,7 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 
 Turn **SELECT** to choose a song. Press **PLAY** and Playroom sings it, lighting the current key brightly and the next one dimly. Change the sound with PRESETS or ALGORITHM and the song carries on in the new sound. Press PLAY again to stop.
 
-In the Play Along bank, each song has its own picture (a star, a schoolhouse, a barn, a rowing boat, a cake, a bridge, a bell and a spider), none of them a character from the other banks. With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. The top corner shows the sound the song plays in (pick it with ALGORITHM). Finishing the whole song throws a party.
+In the Play Along bank, each song has its own picture (a star, a schoolhouse, a barn, a rowing boat, a cake, a bridge, a bell and a spider), none of them a character from the other banks. With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. The sound the song plays in stands big in the front corner (pick it with ALGORITHM), next to the song's large picture. There is no on-screen keyboard: the lit key on the FM-1 and the PRESS line show what to play. Finishing the whole song throws a party.
 
 ## Knobs and buttons
 

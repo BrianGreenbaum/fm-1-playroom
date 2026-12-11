@@ -563,7 +563,7 @@ static void stage_songs(uint32_t now, float t)
     sky(now, 0);
     Xf screen = xf(0, 0, 1, 1, 0);
     paper_still = 1;
-    rounded(&screen, -10, 130, 260, 124, 16, C_GRN, 0);   /* a panel for the keys and words, readable in any weather */
+    rounded(&screen, -10, 178, 260, 76, 16, C_GRN, 0);    /* a panel for the words, readable in any weather */
     paper_still = 0;
     Motion m = motion(now, t);
     Pose p = pose_now(now, t, &m);
@@ -574,10 +574,10 @@ static void stage_songs(uint32_t now, float t)
     const Song *s = &songs[index];
     float ok = fm_minf(age_s(teach_ok_at, now), age_s(hit_at, now));
     float bump = ok < .5f ? fm_sin_turns(ok / .5f * .5f) : 0;
-    float sz = m.scale * (1.0f + .12f * bump);
-    Xf star = xf(120 + m.dx, 86.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq) * m.flip, sz * (1.0f - m.sq), 0);
+    float sz = m.scale * 1.25f * (1.0f + .12f * bump);   /* no keyboard picture: the song's picture gets the room */
+    Xf star = xf(140 + m.dx, 92.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq) * m.flip, sz * (1.0f - m.sq), 0);
     draw_song_picture(&star, (int)index, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
-    /* the sound the song will play in: a small picture and its name in the top corner */
+    /* the sound the song plays in, big in the front corner, as if it is playing the song */
     {
         int kind, idx;
         current_source(&kind, &idx);
@@ -585,51 +585,27 @@ static void stage_songs(uint32_t now, float t)
         Pose ps = p;
         ps.mouth = 0;
         if (kind == SRC_ANIMAL) {
-            Xf a = xf(28, 64 + bob, .3f, .3f, 0);
+            Xf a = xf(46, 172 + bob, .55f, .55f, 0);
             draw_animal(&a, idx, &ps);
         } else if (kind == SRC_INST) {
             float zero[8] = {0};
-            Xf a = xf(28, 46 + bob, .2f, .2f, 0);
+            Xf a = xf(50, 148 + bob, .5f, .5f, -.15f);
             draw_instrument(&a, idx, zero, 0, 0, t);
         } else if (kind == SRC_VEHICLE) {
-            Xf a = xf(28, 46 + bob, .22f, .22f, 0);
+            Xf a = xf(50, 150 + bob, .42f, .42f, 0);
             draw_vehicle(&a, idx, 0, t, &ps);
         } else {
             float zero[NKEYS] = {0};
-            Xf a = xf(28, 46 + bob, .2f, .2f, 0);
+            Xf a = xf(50, 146 + bob, .38f, .38f, 0);
             draw_kit(&a, idx, zero, zero, t);
         }
-        const char *nm = kind == SRC_ANIMAL ? animal_names[idx] : kind == SRC_INST ? instrument_names[idx] :
-                         kind == SRC_VEHICLE ? vehicle_names[idx] : kit_names[idx];
-        cv_text(4, 4, &FONT_T, nm, paper_rgb[night_mode ? C_LIGHT : C_DARK]);
     }
     paper_still = 1;
-    /* a picture of the FM-1's own keys: the key to press (or being sung) is lit, the next one glows */
-    int target = song_note(s, pos) - 53, next = playing ? song_note(s, pos + 1u) - 53 : -1;
-    const int blink_on = 1;   /* Brian preferred a steady light */
-    rounded(&screen, 6, 150, 228, 50, 10, C_GRN, 0);
-    const float kx = 12.0f, ww = 216.0f / 16.0f;
-    float white_x[NKEYS];
-    unsigned w = 0;
-    for (int k = 0; k < NKEYS; ++k) {
-        if ((0x252A52Au >> k) & 1u) {
-            white_x[k] = kx + (float)w * ww;          /* a black key sits on the line before white key w */
-        } else {
-            white_x[k] = kx + (float)w * ww;
-            int c = k == target && blink_on ? C_YELLOW : k == next ? C_ORANGE : C_CREAM;
-            rounded(&screen, white_x[k] + .5f, 156, ww - 1.5f, 38, 2, c, 0);
-            ++w;
-        }
-    }
-    for (int k = 0; k < NKEYS; ++k)
-        if ((0x252A52Au >> k) & 1u) {
-            int c = k == target && blink_on ? C_YELLOW : k == next ? C_ORANGE : C_DARK;
-            rounded(&screen, white_x[k] - ww * .32f, 156, ww * .64f, 22, 2, c, 0);
-        }
-    stroke(&screen, 22, 206, 218, 206, 4, C_GRN);
+    int target = song_note(s, pos) - 53;
+    stroke(&screen, 22, 204, 218, 204, 4, C_DGREEN);
     float done = (float)(pos % s->count) / (float)s->count;
     if (done > .01f)
-        stroke(&screen, 22, 206, 22.0f + 196.0f * done, 206, 4, C_YELLOW);
+        stroke(&screen, 22, 204, 22.0f + 196.0f * done, 204, 4, C_YELLOW);
     text_center(120, 224, text_w(&FONT_M, s->name) < 228 ? &FONT_M : &FONT_B, s->name, C_LIGHT);
     static const char *const note_names[12] = {"C", "C SHARP", "D", "E FLAT", "E", "F", "F SHARP", "G", "A FLAT", "A", "B FLAT", "B"};
     char line[24] = "PRESS ";
@@ -637,7 +613,7 @@ static void stage_songs(uint32_t now, float t)
     unsigned n = 6;
     while (*nn && n < sizeof line - 1u) line[n++] = *nn++;
     line[n] = 0;
-    text_center(120, 140, &FONT_B, playing ? "LISTEN..." : line, C_LIGHT);
+    text_center(120, 189, &FONT_B, playing ? "LISTEN..." : line, C_LIGHT);
 }
 
 static void take_events(uint32_t now)
