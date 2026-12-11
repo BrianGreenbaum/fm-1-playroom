@@ -8,9 +8,6 @@
 #define ECHO_SIZE 4096u
 #define SONG_OWNER 200
 #define CHORD_OWNER 100     /* 100..159: the extra notes of a chord, two per key */
-#define BASS_OWNER 202      /* the play-along backing: bass, kick and snare, hi-hat */
-#define BEAT_OWNER 203
-#define HAT_OWNER 204
 static int quiet_owner(int owner) { return (owner >= CHORD_OWNER && owner < SONG_OWNER) || owner > 201; }
 #define TOY_COUNT 2
 
@@ -297,7 +294,7 @@ static void sound_note_on(int owner, int kind, int idx, int note, float velocity
             v->rate = 11025.0f * INV_RATE * fm_exp2f(((float)d->semis + spread + semis) * (1.0f / 12.0f));
         }
     }
-    if (quiet_owner(owner))            /* chord notes and the backing don't make the cast jump */
+    if (quiet_owner(owner))            /* chord notes don't make the cast jump */
         return;
     NoteEvent *e = &note_events[note_serial & 15u];
     e->note = (uint8_t)note;
@@ -846,74 +843,17 @@ static void song_trigger(void)
     const Song *s = &songs[song_index];
     unsigned i = song_pos;
     sound_note_off(SONG_OWNER);
-    sound_note_on(SONG_OWNER, song_source_kind, song_source_idx, song_note(s, i), .45f, 1);   /* a soft guide: she plays the tune */
+    sound_note_on(SONG_OWNER, song_source_kind, song_source_idx, song_note(s, i), .82f, 1);
     float ms = (float)s->unit_ms * (float)song_len(s, i);
     song_samples_left = (uint32_t)(ms * SAMPLE_RATE * .001f);
     song_gate_left = song_samples_left * 4u / 5u;
-}
-
-/* The play-along backing: a soft kick, snare and hi-hat, and a bass that follows the tune's chords
-   (C, F or G, picked from the melody note on each beat 1 and 3). Every step is one sixteenth. */
-static uint32_t groove_unit, groove_left, bass_gate;
-static unsigned groove_step;
-static int groove_on;
-
-static int chord_root(int melody)
-{
-    switch (melody % 12) {
-    case 5: case 9: return 53;          /* F */
-    case 2: case 11: return 55;         /* G */
-    default: return 48;                 /* C */
-    }
-}
-
-static void groove_start(unsigned unit_ms)
-{
-    groove_unit = (uint32_t)((float)unit_ms * SAMPLE_RATE * .001f);
-    groove_left = 0;
-    groove_step = 0;
-    groove_on = 1;
-}
-
-static void groove_stop(void)
-{
-    groove_on = 0;
-    sound_note_off(BASS_OWNER);
-}
-
-static void groove_tick(unsigned frames, int melody)
-{
-    if (!groove_on)
-        return;
-    if (bass_gate) {
-        bass_gate = bass_gate > frames ? bass_gate - frames : 0;
-        if (!bass_gate)
-            sound_note_off(BASS_OWNER);
-    }
-    if (groove_left > frames) {
-        groove_left -= frames;
-        return;
-    }
-    groove_left = groove_unit - (frames - groove_left);
-    unsigned st = groove_step++;
-    if (st % 8u == 0)
-        sound_note_on(BEAT_OWNER, SRC_DRUM, KIT_ROCK, 60, .45f, 1);            /* kick on 1 and 3 */
-    else if (st % 8u == 4)
-        sound_note_on(BEAT_OWNER, SRC_DRUM, KIT_ROCK, 62, .3f, 1);             /* snare on 2 and 4 */
-    if (st % 2u == 0)
-        sound_note_on(HAT_OWNER, SRC_DRUM, KIT_ROCK, 64, st % 4u ? .12f : .2f, 1);
-    if (st % 8u == 0) {
-        sound_note_off(BASS_OWNER);
-        sound_note_on(BASS_OWNER, SRC_INST, INST_BASS, chord_root(melody), .55f, 1);
-        bass_gate = groove_unit * 6u;
-    }
 }
 
 static void song_tick(unsigned frames)
 {
     if (!song_playing)
         return;
-    groove_tick(frames, song_note(&songs[song_index], song_pos));
+
     if (song_gate_left) {
         song_gate_left = song_gate_left > frames ? song_gate_left - frames : 0;
         if (!song_gate_left)
@@ -927,7 +867,6 @@ static void song_tick(unsigned frames)
         song_playing = 0;
         song_pos = 0;
         sound_note_off(SONG_OWNER);
-        groove_stop();
         toy_start(TOY_TADA);
         return;
     }
@@ -948,7 +887,6 @@ static void song_start(int kind, int idx)
     song_set_source(kind, idx);
     song_pos = 0;
     song_playing = 1;
-    groove_start(songs[song_index].unit_ms);
     song_trigger();
 }
 
@@ -956,7 +894,6 @@ static void song_stop(void)
 {
     song_playing = 0;
     sound_note_off(SONG_OWNER);
-    groove_stop();
 }
 
 static void sound_midi(void)
