@@ -291,3 +291,26 @@ tapkey 7 80
 wait 100
 expect sleeping 0
 expect canvas_cuts 0
+
+# spoken names: loud when quiet, soft over a playing song
+wait 3000
+expect playing 0
+turn ALGO 1
+expect say_soft 0
+expect voices 0
+wait 1500
+expect saying -1
+turn SELECT 1
+expect song 2
+expect saying 46
+expect say_soft 0
+wait 2500
+tap PLAY
+wait 1500
+turn SELECT 1
+expect song 3
+expect saying 47
+expect say_soft 1
+wait 2500
+expect clean 1
+tap PLAY
