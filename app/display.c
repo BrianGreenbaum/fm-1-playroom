@@ -427,12 +427,12 @@ static void stage_songs(uint32_t now, float t)
     float bump = ok < .5f ? fm_sin_turns(ok / .5f * .5f) : 0;
     float sz = m.scale * (1.0f + .12f * bump);
     Xf star = xf(120, 86.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq), sz * (1.0f - m.sq), 0);
-    draw_star(&star, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
+    draw_song_picture(&star, (int)index, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
     Xf screen = xf(0, 0, 1, 1, 0);
     paper_still = 1;
     /* a picture of the FM-1's own keys: the key to press (or being sung) is lit, the next one glows */
     int target = song_note(s, pos) - 53, next = playing ? song_note(s, pos + 1u) - 53 : -1;
-    int blink_on = playing || ((now / 300u) & 1u) == 0;
+    const int blink_on = 1;   /* Brian preferred a steady light */
     rounded(&screen, 6, 150, 228, 50, 10, C_GRN, 0);
     const float kx = 12.0f, ww = 216.0f / 16.0f;
     float white_x[NKEYS];
@@ -452,12 +452,18 @@ static void stage_songs(uint32_t now, float t)
             int c = k == target && blink_on ? C_YELLOW : k == next ? C_ORANGE : C_DARK;
             rounded(&screen, white_x[k] - ww * .32f, 156, ww * .64f, 22, 2, c, 0);
         }
-    stroke(&screen, 22, 208, 218, 208, 4, C_GRN);
+    stroke(&screen, 22, 206, 218, 206, 4, C_GRN);
     float done = (float)(pos % s->count) / (float)s->count;
     if (done > .01f)
-        stroke(&screen, 22, 208, 22.0f + 196.0f * done, 208, 4, C_YELLOW);
-    text_center(120, 226, &FONT_XS, s->name, C_LIGHT);
-    text_center(120, 140, &FONT_XS, playing ? "LISTEN..." : "PRESS THE LIT KEY", C_LIGHT);
+        stroke(&screen, 22, 206, 22.0f + 196.0f * done, 206, 4, C_YELLOW);
+    text_center(120, 224, text_w(&FONT_M, s->name) < 228 ? &FONT_M : &FONT_B, s->name, C_LIGHT);
+    static const char *const note_names[12] = {"C", "C SHARP", "D", "E FLAT", "E", "F", "F SHARP", "G", "A FLAT", "A", "B FLAT", "B"};
+    char line[24] = "PRESS ";
+    const char *nn = note_names[(target + 53) % 12];
+    unsigned n = 6;
+    while (*nn && n < sizeof line - 1u) line[n++] = *nn++;
+    line[n] = 0;
+    text_center(120, 140, &FONT_B, playing ? "LISTEN..." : line, C_LIGHT);
 }
 
 static void take_events(uint32_t now)
@@ -545,8 +551,8 @@ static void display_frame(void)
     uint32_t now = plat_ms();
     take_events(now);
     uint32_t step = now / STEP_MS;
-    if (!frame_pending && step == last_step)
-        return;
+    if (!frame_pending && (step == last_step || deep_sleep))
+        return;                       /* in a deep nap the screen holds its last picture */
     frame_pending = 0;
     last_step = step;
     paper_step = step;

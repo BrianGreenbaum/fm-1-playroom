@@ -23,7 +23,7 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 
 Turn **SELECT** to choose a song. Press **PLAY** and Playroom sings it, lighting the current key brightly and the next one dimly. Change the sound with PRESETS or ALGORITHM and the song carries on in the new sound. Press PLAY again to stop.
 
-In the Songs bank with the song stopped, the next key of the tune blinks. Press it to move on. Finishing the whole song throws a party.
+In the Songs bank, each song has its own picture (a star, a lamb, a cow, a boat, a cake, a bridge, a bell and a spider). With the song stopped, the next key of the tune stays lit, the screen names it (PRESS C), and the song's name sits big at the bottom. Press it to move on. Finishing the whole song throws a party.
 
 ## Knobs and buttons
 
@@ -40,7 +40,7 @@ In the Songs bank with the song stopped, the next key of the tune blinks. Press 
 | OCT−, OCT+ | Move the keys down or up an octave, two each way. The lit button shows the keys are shifted. Songs and teaching are not affected. |
 | PLAY | Sing the selected song in the current sound. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
 
-Mashing six keys at once starts a party. After a minute without input, the character takes a quiet nap, with Zz on the screen. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
+Mashing six keys at once starts a party. After a minute without input, the character takes a quiet nap, with Zz on the screen. After two more minutes asleep it goes into a deep nap: the backlight drops to its lowest level (the FM-1 cannot turn the screen fully off), every light goes dark and the screen stops redrawing. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
 
 ## Play it in the browser
 

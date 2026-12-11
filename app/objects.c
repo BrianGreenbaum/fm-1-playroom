@@ -391,3 +391,94 @@ static void draw_star(const Xf *t, float wiggle, const Pose *p)
     circle(&s, -19, 4, 4, C_PINK, 0);
     circle(&s, 19, 4, 4, C_PINK, 0);
 }
+
+/* A picture for each song, centred on (0, 0) and about the star's size. */
+static void draw_song_picture(const Xf *t, int song_idx, float wiggle, const Pose *p)
+{
+    switch (song_idx) {
+    case 1: case 2: {   /* Mary's lamb and Old MacDonald's cow: the animals stand on y = 0 */
+        Xf a = xf(t->x, t->y + 44.0f * t->sy, t->sx * .78f, t->sy * .78f, t->rot + wiggle * .5f);
+        draw_animal(&a, song_idx == 1 ? AN_SHEEP : AN_COW, p);
+        break;
+    }
+    case 3: {           /* a little sailing boat on two waves */
+        Xf s = xf_child(t, 0, 0, wiggle * 1.5f);
+        const float hull[8] = {-56, 4, 56, 4, 38, 32, -38, 32};
+        const float sail[6] = {4, -54, 4, -2, 46, -2};
+        const float jib[6] = {-4, -44, -4, -2, -34, -2};
+        stroke(&s, 0, 6, 0, -58, 4, C_WOOD);
+        poly(&s, sail, 3, C_LIGHT, 1);
+        poly(&s, jib, 3, C_CREAM, 1);
+        const float flag[6] = {0, -60, 0, -50, 14, -55};
+        poly(&s, flag, 3, C_RED, 0);
+        poly(&s, hull, 4, C_RED, 1);
+        rounded(&s, -56, 2, 112, 7, 3, C_LIGHT, 0);
+        eyes(&s, -14, 14, 17, 4, p);
+        mouth(&s, 0, 24, 10, p);
+        for (int i = 0; i < 3; ++i)
+            ellipse(t, -40.0f + (float)i * 40.0f + wiggle * 30.0f, 36, 22, 6, C_BLUE, 0);
+        break;
+    }
+    case 4: {           /* a birthday cake with one candle */
+        Xf s = xf_child(t, 0, 4, wiggle * .5f);
+        rounded(&s, -46, -6, 92, 44, 8, C_PINK, 1);
+        rounded(&s, -48, -14, 96, 16, 7, C_LIGHT, 0);
+        for (int i = 0; i < 5; ++i)
+            circle(&s, -36.0f + (float)i * 18.0f, 3.0f + (float)(i & 1) * 3.0f, 5, C_LIGHT, 0);
+        rounded(&s, -48, 30, 96, 8, 3, C_CREAM, 0);
+        rounded(&s, -4, -44, 8, 32, 3, C_BLUE, 1);
+        float f = 1.0f + wiggle * 2.0f;
+        ellipse(&s, wiggle * 10.0f, -52, 6, 9 * f, C_YELLOW, 0);
+        ellipse(&s, wiggle * 10.0f, -50, 3, 5 * f, C_ORANGE, 0);
+        eyes(&s, -12, 12, 16, 4, p);
+        mouth(&s, 0, 25, 10, p);
+        break;
+    }
+    case 5: {           /* London Bridge: two towers and a deck over water */
+        Xf s = xf_child(t, 0, 0, wiggle * .3f);
+        for (int side = -1; side <= 1; side += 2) {
+            float x = (float)side * 36.0f;
+            rounded(&s, x - 10, -40, 20, 74, 3, C_GREY, 1);
+            const float roof[6] = {x - 12, -40, x + 12, -40, x, -58};
+            poly(&s, roof, 3, C_DGREY, 0);
+            rounded(&s, x - 4, -28, 8, 12, 3, C_DARK, 0);
+            stroke(&s, x, -38, x + (float)side * 24.0f, 6, 2.5f, C_BLUE);
+        }
+        stroke(&s, -36, -20, 36, -20, 4, C_BLUE);
+        rounded(&s, -62, 4, 124, 10, 3, C_DGREY, 1);
+        for (int i = 0; i < 3; ++i)
+            ellipse(t, -40.0f + (float)i * 40.0f - wiggle * 30.0f, 40, 22, 5, C_BLUE, 0);
+        break;
+    }
+    case 6: {           /* Frère Jacques' morning bell, swinging */
+        Xf s = xf_child(t, 0, -40, wiggle * 4.0f);
+        const float bell[16] = {-14, 0, 14, 0, 22, 18, 26, 48, 42, 66, -42, 66, -26, 48, -22, 18};
+        circle(&s, 0, -4, 7, C_DGREY, 0);
+        circle(&s, -wiggle * 40.0f, 72, 9, C_BROWN, 1);
+        poly(&s, bell, 8, C_GOLD, 1);
+        rounded(&s, -42, 60, 84, 8, 3, C_YELLOW, 0);
+        eyes(&s, -10, 10, 32, 4, p);
+        mouth(&s, 0, 45, 10, p);
+        break;
+    }
+    case 7: {           /* the itsy bitsy spider on its thread */
+        Xf s = xf_child(t, 0, wiggle * 20.0f, 0);
+        stroke(t, 0, -90, 0, wiggle * 20.0f - 10.0f, 2, C_LIGHT);
+        for (int side = -1; side <= 1; side += 2)
+            for (int i = 0; i < 4; ++i) {
+                float sx = (float)side, y = -12.0f + (float)i * 9.0f, kick = (i & 1) ? wiggle * 30.0f : -wiggle * 30.0f;
+                stroke(&s, sx * 18.0f, y, sx * 38.0f, y - 12.0f + kick, 4, C_DARK);
+                stroke(&s, sx * 38.0f, y - 12.0f + kick, sx * 50.0f, y + 10.0f + kick, 4, C_DARK);
+            }
+        circle(&s, 0, 4, 26, C_PURPLE, 1);
+        eyes(&s, -9, 9, -2, 5, p);
+        mouth(&s, 0, 12, 10, p);
+        circle(&s, -17, 8, 4, C_PINK, 0);
+        circle(&s, 17, 8, 4, C_PINK, 0);
+        break;
+    }
+    default:
+        draw_star(t, wiggle, p);
+        break;
+    }
+}
