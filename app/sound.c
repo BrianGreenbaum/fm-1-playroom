@@ -115,6 +115,8 @@ static float block_mix[APP_BLOCK];
 
 /* Read by the render, written by the panel. */
 static volatile uint8_t knob_size = 50, knob_silly, knob_night = 30, knob_echo;
+static float trem_phase, crush_hold;
+static unsigned crush_count;
 
 /* Note events for the picture, filled by both the keys and the song player. */
 typedef struct { uint8_t note, key, song; } NoteEvent;
@@ -765,6 +767,10 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
         vib_phase -= 1.0f;
     float silly = (float)knob_silly * .01f;
     float vib = fm_exp2f(fm_sin_turns(vib_phase) * silly * .12f);   /* up to about 1.5 semitones of wobble */
+    /* Silly also brings a wah-wah tremolo from a quarter of the way, and a crunchy toy-robot voice past 60 */
+    float trem_depth = silly > .25f ? (silly - .25f) * .75f : 0;
+    unsigned crush = knob_silly > 60 ? 1u + (unsigned)(knob_silly - 60) / 8u : 1u;
+    float steps = knob_silly > 60 ? 64.0f - (float)(knob_silly - 60) * .8f : 0;
     float night = fm_clampf(((float)knob_night - 50.0f) * .02f, 0, 1.0f);   /* warm and soft from sunset on */
     float cutoff = 14000.0f - 11000.0f * night;
     warm_coeff = 1.0f - fm_expf(-6.2831853f * cutoff * INV_RATE);
@@ -780,6 +786,18 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 
     for (unsigned n = 0; n < frames; ++n) {
         float x = block_mix[n] * .42f;
+        if (trem_depth > 0) {
+            trem_phase += 6.5f * INV_RATE;
+            if (trem_phase >= 1.0f) trem_phase -= 1.0f;
+            x *= 1.0f - trem_depth * (.5f + .5f * fm_sin_turns(trem_phase));
+        }
+        if (crush > 1u) {
+            if (++crush_count >= crush) {
+                crush_count = 0;
+                crush_hold = fm_floorf(x * steps + .5f) / steps;
+            }
+            x = crush_hold;
+        }
         for (unsigned j = 0; j < TOY_COUNT; ++j)
             if (toys[j].kind)
                 x += toy_sample(&toys[j]) * .5f;

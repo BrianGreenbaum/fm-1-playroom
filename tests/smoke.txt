@@ -53,6 +53,21 @@ turn K1 2
 expect size 58
 turn K2 3
 expect silly 12
+# Silly all the way: googly eyes, confetti, a paper-doll turn and a robot voice.
+turn K2 22
+expect silly 100
+wait 2000
+tapkey 12 100
+wait 150
+shot silly_1.png
+tapkey 14 100
+wait 120
+shot silly_2.png
+wait 300
+shot silly_3.png
+wait 1500
+turn K2 -22
+expect silly 12
 turn K3 -5
 expect night 10
 turn K4 1
