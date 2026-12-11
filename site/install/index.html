@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Playroom on FM-1</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+  :root { color-scheme: dark; --ground: #3B3561; --ink: #FFF7EA; --muted: #D9CDEB;
+          --rule: #6A5F9A; --accent: #F7C548; --card: #2F2950; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 20px; background: var(--ground); color: var(--ink);
+         font: 16px/1.5 Barlow, system-ui, sans-serif; }
+  main { max-width: 580px; margin: 0 auto; }
+  h1 { margin: 22px 0 12px; font: 700 2rem/1.12 "Barlow Semi Condensed", Barlow, sans-serif; }
+  a { color: var(--accent); }
+  p { margin: 0 0 16px; }
+  small, output, footer { color: var(--muted); }
+  .controls { margin-top: 24px; padding: 20px; border: 1px solid var(--rule); border-radius: 12px;
+              background: var(--card); }
+  label { display: block; margin: 16px 0 7px; }
+  select { width: 100%; margin-bottom: 12px; }
+  button, select { min-height: 44px; padding: 8px 14px; border: 1px solid var(--rule); border-radius: 8px;
+                   background: var(--ground); color: var(--ink); font: inherit; }
+  button { cursor: pointer; }
+  #install { background: var(--accent); border-color: var(--accent); color: #3A2A22; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid #a8d7ff; outline-offset: 3px; }
+  #status { margin: 14px 0 0; min-height: 1.5em; }
+  #error { margin: 12px 0 0; color: #ffae94; }
+  #error:empty { display: none; }
+  progress { display: block; margin-top: 14px; width: 100%; accent-color: var(--accent); }
+  progress[hidden] { display: none; }
+  footer { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <a id="back" href="/emu/">Back to the preview</a>
+  <h1>Install Playroom on FM-1</h1>
+  <p>Back up any sounds or projects you want to keep. Plug in your powered-on FM-1 with a USB data cable.</p>
+  <output id="package" aria-live="polite">Checking the firmware package…</output>
+  <section class="controls" aria-label="USB firmware installer">
+    <button type="button" id="connect" disabled>Connect FM-1</button>
+    <div id="port-controls" hidden>
+      <label for="port">USB MIDI device</label>
+      <select id="port"></select>
+      <button type="button" id="install" disabled>Install Playroom</button>
+    </div>
+    <p id="status" role="status"></p>
+    <p id="error" role="alert"></p>
+    <progress id="progress" max="100" aria-label="Firmware installation" hidden></progress>
+  </section>
+  <footer>
+    <a id="download" href="/firmware/playroom.fwsc" download hidden>Download .fwsc</a>
+    <a href="https://thefirmwarehub.com/kb/#the-usb-rescue" target="_blank" rel="noopener">Backup and recovery help</a>
+  </footer>
+</main>
+<script type="module" src="installer.js"></script>
+</body>
+</html>

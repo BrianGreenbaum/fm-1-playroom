@@ -1,0 +1,10 @@
+{
+  "buildCommand": "",
+  "installCommand": "",
+  "framework": null,
+  "outputDirectory": "site",
+  "headers": [
+    {"source": "/(.*)\\.wasm", "headers": [{"key": "Content-Type", "value": "application/wasm"}]},
+    {"source": "/firmware/(.*)", "headers": [{"key": "Cache-Control", "value": "no-cache"}]}
+  ]
+}
