@@ -133,7 +133,7 @@ static void preview_item(void)
         return;
     }
     sound_note_off(PREVIEW_OWNER);
-    sound_note_on(PREVIEW_OWNER, kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 53 : 65 + 12 * octave, .8f, 1);
+    sound_note_on(PREVIEW_OWNER, kind, idx, kind == SRC_DRUM && idx != KIT_STEEL ? 60 : 65 + 12 * octave, .8f, 1);
     sound_note_off(PREVIEW_OWNER);   /* a short preview: held for the minimum note length, then released */
     plat_unlock(lock);
 }
@@ -210,10 +210,12 @@ static void toggle_song(uint32_t now)
     int kind, idx;
     current_source(&kind, &idx);
     uint32_t lock = plat_lock();
-    if (song_playing)
+    if (song_playing) {
         song_stop();
-    else
+    } else {
+        song_index = song;            /* always start the song SELECT shows */
         song_start(kind, idx);
+    }
     int playing = song_playing;
     plat_unlock(lock);
     if (playing) {
@@ -269,14 +271,13 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
     } else if (bank == BANK_SONGS) {
         int target = song_note(&songs[song], teach_pos) - 53;
         if (target >= 0 && target < NKEYS) {
-            if ((now / 300u) & 1u) lit |= 1u << target;
-            else mid |= 1u << target;
+            if (((now / 300u) & 1u) == 0) lit |= 1u << target;   /* full on, full off: easy to see */
         }
         dim = 0;
         glow = 0;
     } else if (bank == BANK_DRUMS && items[BANK_DRUMS] != KIT_STEEL) {
-        for (unsigned slot = 0; slot < 5; ++slot)
-            mid |= 1u << (slot * NKEYS / 5u);
+        mid |= DRUM_KEYS;                 /* only the drum keys glow; the rest are dark and silent */
+        dim = 0;
     }
     uint32_t toys_lit = buttons & ~(1u << B_PLAY);
     if (octave < 0) toys_lit |= 1u << B_OCTDN;      /* a lit OCT button says the keys are shifted */
@@ -431,6 +432,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "item")) *got = items[bank];
     else if (!strcmp(what, "song")) *got = song;
     else if (!strcmp(what, "playing")) *got = song_playing;
+    else if (!strcmp(what, "playing_song")) *got = (int)song_index;
     else if (!strcmp(what, "teach")) *got = (int)teach_pos;
     else if (!strcmp(what, "octave")) *got = octave;
     else if (!strcmp(what, "sleeping")) *got = sleeping;
