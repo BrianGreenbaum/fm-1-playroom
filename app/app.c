@@ -1,6 +1,7 @@
 /* Playroom: a toy firmware for the M-VAVE FM-1.
-   PRESET picks a bank (Animals, Instruments, Drums, Songs), ALGORITHM picks who plays,
-   SELECT picks a song, PLAY sings it, K1-K4 are Size, Silly, Day/Night and Echo.
+   PRESET picks a bank of sounds (Animals, Instruments, Drums, Vehicles), ALGORITHM picks who plays,
+   SELECT picks a song, PLAY plays it in that sound, REC plays along with it (the next key lights up).
+   K1-K4 are Weather, Friends, Silly and Echo.
    Every other button is a toy sound. Nothing is ever saved. */
 #include <stddef.h>
 #include "fastmath.h"
@@ -8,13 +9,9 @@
 #include "songs.c"
 #include "sound.c"
 
-enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_SONGS, BANK_COUNT };
-static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES", "PLAY ALONG"};
-static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, VEH_COUNT, 8};
-
-/* The Songs bank's singers. */
-static const uint8_t singer_kind[8] = {SRC_INST, SRC_INST, SRC_INST, SRC_INST, SRC_ANIMAL, SRC_ANIMAL, SRC_ANIMAL, SRC_ANIMAL};
-static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST_FLUTE, AN_COW, AN_DUCK, AN_SHEEP, AN_CAT};
+enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_COUNT };
+static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES"};
+static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, VEH_COUNT};
 
 #define NAP_MS 60000u
 #define DEEP_NAP_MS 120000u          /* two minutes into a nap: lowest backlight, every light off */
@@ -25,6 +22,7 @@ static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST
 
 static uint8_t bank, items[BANK_COUNT], song;
 static unsigned teach_pos;
+static int teach_on;                    /* REC: play along with the song SELECT shows */
 static int octave, chord_mode;          /* chord_mode: ARP makes every key play a chord */                     /* OCT- and OCT+: -2 .. +2 octaves for the panel keys */
 static uint32_t select_at;             /* last SELECT turn: PLAY blinks to say "press me" */
 static const char *const octave_names[5] = {"LOW LOW", "LOW", "MIDDLE", "HIGH", "HIGH HIGH"};
@@ -45,8 +43,7 @@ static void current_source(int *kind, int *idx)
     case BANK_ANIMALS: *kind = SRC_ANIMAL; *idx = item; break;
     case BANK_INSTRUMENTS: *kind = SRC_INST; *idx = item; break;
     case BANK_DRUMS: *kind = SRC_DRUM; *idx = item; break;
-    case BANK_VEHICLES: *kind = SRC_VEHICLE; *idx = item; break;
-    default: *kind = singer_kind[item]; *idx = singer_idx[item]; break;
+    default: *kind = SRC_VEHICLE; *idx = item; break;
     }
 }
 
@@ -67,6 +64,7 @@ void app_init(void)
     memset(items, 0, sizeof items);
     song = 0;
     teach_pos = 0;
+    teach_on = 0;
     octave = 0;
     chord_mode = 0;
     select_at = 0;
@@ -169,7 +167,8 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
     int playing = song_playing;
     plat_unlock(lock);
     hit_key(key, now);
-    if (bank == BANK_SONGS && !playing) {
+    song_card_at = 0;                 /* playing brings you back to your sound */
+    if (teach_on && !playing) {
         const Song *s = &songs[song];
         if (note == song_note(s, teach_pos)) {
             ++teach_pos;
@@ -241,7 +240,6 @@ static void toggle_song(uint32_t now)
     plat_unlock(lock);
     if (playing) {
         teach_pos = 0;
-        show_card(songs[song].name, CARD_SONG, now);
         app_say(songs[song].name, NULL);
     }
     frame_pending = 1;
@@ -289,7 +287,7 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
         int now_key = song_note(s, pos) - 53, next_key = song_note(s, pos + 1u) - 53;
         if (now_key >= 0 && now_key < NKEYS) lit |= 1u << now_key;
         if (next_key >= 0 && next_key < NKEYS && next_key != now_key) mid |= 1u << next_key;
-    } else if (bank == BANK_SONGS) {
+    } else if (teach_on) {
         int target = song_note(&songs[song], teach_pos) - 53;
         if (target >= 0 && target < NKEYS)
             lit |= 1u << target;          /* steady and full: Brian preferred solid to blinking */
@@ -303,6 +301,7 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
     if (octave < 0) toys_lit |= 1u << B_OCTDN;      /* a lit OCT button says the keys are shifted */
     if (octave > 0) toys_lit |= 1u << B_OCTUP;
     if (chord_mode) toys_lit |= 1u << B_ARP;        /* a lit ARP says chords are on */
+    if (teach_on) toys_lit |= 1u << B_REC;          /* a lit REC says you're playing along */
     uint32_t button_dim = (((1u << NB) - 1u) & ~(1u << B_PLAY)) | LED_PLAY_GREEN;
     if (sleeping)
         button_dim = 0;
@@ -348,7 +347,7 @@ static void panel_input(void)
     if (preset) {
         bank = (uint8_t)wrap(bank, preset, BANK_COUNT);
         follow_sound();
-        teach_pos = 0;
+        song_card_at = 0;
         show_card(bank_names[bank], CARD_BANK, now);
         app_say(bank_names[bank], item_name());
         character_changed(now);
@@ -356,6 +355,7 @@ static void panel_input(void)
     if (algo) {
         items[bank] = (uint8_t)wrap(items[bank], algo, bank_sizes[bank]);
         follow_sound();
+        song_card_at = 0;
         show_card(item_name(), CARD_ITEM, now);
         app_say(item_name(), NULL);
         character_changed(now);
@@ -364,8 +364,9 @@ static void panel_input(void)
     if (select) {
         song = (uint8_t)wrap(song, select, SONG_COUNT);
         select_at = now ? now : 1u;
+        song_card_at = select_at;     /* the song card stays while you turn, then hides itself */
         teach_pos = 0;
-        show_card(songs[song].name, CARD_SONG, now);
+        frame_pending = 1;
         app_say(songs[song].name, NULL);
         uint32_t lock = plat_lock();
         int playing = song_playing;
@@ -402,7 +403,17 @@ static void panel_input(void)
             song_index = song;
             plat_unlock(lock);
             select_at = 0;
+            song_card_at = 0;
             toggle_song(now);
+        } else if (i == B_REC) {
+            wake_up(now);
+            teach_on = !teach_on;
+            teach_pos = 0;
+            select_at = 0;
+            song_card_at = 0;
+            show_card(teach_on ? "PLAY ALONG" : "PLAY ALONG OFF", CARD_ITEM, now);
+            app_say(teach_on ? "PLAY ALONG" : "PLAY ALONG OFF", songs[song].name);
+            frame_pending = 1;
         } else if (i == B_OCTDN || i == B_OCTUP) {
             shift_octave(i == B_OCTUP ? 1 : -1, now);
         } else if (i == B_ARP) {
@@ -488,6 +499,8 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "playing")) *got = song_playing;
     else if (!strcmp(what, "playing_song")) *got = (int)song_index;
     else if (!strcmp(what, "teach")) *got = (int)teach_pos;
+    else if (!strcmp(what, "teach_on")) *got = teach_on;
+    else if (!strcmp(what, "song_card")) *got = song_card_at && now - song_card_at < SONG_CARD_MS;
     else if (!strcmp(what, "octave")) *got = octave;
     else if (!strcmp(what, "chords")) *got = chord_mode;
     else if (!strcmp(what, "sleeping")) *got = sleeping + deep_sleep;
