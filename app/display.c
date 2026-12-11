@@ -410,6 +410,34 @@ static Pose pose_now(uint32_t now, float t, const Motion *m)
     return p;
 }
 
+/* Friends (K2): up to four little animals who sing along, each a beat behind the last.
+   back = 1 draws the two at the back (before the star of the show), 0 the two in front. */
+static void friends_layer(uint32_t now, const Pose *base, int back, int songs)
+{
+    int count = knob_friends;
+    if (count <= 0) return;
+    int first = items[BANK_ANIMALS];
+    if (bank == BANK_SONGS) {
+        int kind, idx;
+        current_source(&kind, &idx);
+        if (kind == SRC_ANIMAL) first = idx;
+    }
+    static const float spot[4][3] = {{30, 208, .42f}, {210, 208, -.42f}, {80, 226, .32f}, {160, 226, -.32f}};
+    static const float spot_songs[4][3] = {{20, 182, .27f}, {220, 182, -.27f}, {44, 177, .21f}, {196, 177, -.21f}};
+    for (int f = count; f >= 1; --f) {
+        if ((songs && f >= 3) != (back != 0)) continue;   /* on stage all four stand in front; in Play Along two peek from behind */
+        const float *at = songs ? spot_songs[f - 1] : spot[f - 1];
+        float a = age_s(hit_at, now) - .07f * (float)f;
+        float lift = hit_count ? bounce_lift(a) : 0, sq = hit_count ? bounce_squash(a) : 0;
+        Pose ps = *base;
+        ps.mouth = hit_count && a >= 0 && a < .45f ? .8f : 0;
+        ps.black = 0;
+        float sc = fm_fabsf(at[2]);
+        Xf x = xf(at[0], at[1] - lift * sc * 2.2f, at[2] * (1.0f + sq), sc * (1.0f - sq), 0);
+        draw_animal(&x, (first + 3 + 5 * f) % ANIMAL_COUNT, &ps);
+    }
+}
+
 static void stage_animals(uint32_t now, float t)
 {
     set_daylight(knob_night);
@@ -420,7 +448,8 @@ static void stage_animals(uint32_t now, float t)
     Pose p = pose_now(now, t, &m);
     int animal = items[BANK_ANIMALS];
     float pa = age_s(party_at, now);
-    if (pa < 2.6f) {
+    friends_layer(now, &p, 1, 0);
+    if (pa < 2.6f && !knob_friends) {
         for (unsigned j = 0; j < 2; ++j) {
             int who = (animal + 3 + (int)j * 5) % ANIMAL_COUNT;
             float lift = bounce_lift(pa * 2.4f - fm_floorf(pa * 2.4f) - (float)j * .2f);
@@ -431,6 +460,7 @@ static void stage_animals(uint32_t now, float t)
     }
     Xf body = xf(120 + m.dx + (animal == AN_ELEPHANT ? 6.0f : 0), 198.0f - m.lift, m.scale * (1.0f + m.sq) * m.flip, m.scale * (1.0f - m.sq), m.rot);
     draw_animal(&body, animal, &p);
+    friends_layer(now, &p, 0, 0);
     if (wx_w[WX_RAIN] > .5f && !sleeping) {        /* rainy: an umbrella over the star of the show */
         static const uint8_t heights[ANIMAL_COUNT] = {110, 90, 95, 95, 100, 70, 80, 105, 90, 125, 70, 108, 120, 115, 105, 110};
         float ux = 120.0f + m.dx + 30.0f * m.scale, uy = 198.0f - m.lift - ((float)heights[animal] + 16.0f) * m.scale, r = 50.0f * m.scale;
@@ -487,8 +517,12 @@ static void stage_instruments(uint32_t now, float t)
     }
     held = panel_keys ? 1.0f : 0;
     float s = m.scale * .95f;
+    Pose fp = pose_now(now, t, &m);
+    fp.googly = 0;
+    friends_layer(now, &fp, 1, 0);
     Xf obj = xf(120, 138.0f - m.lift * .7f, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot);
     draw_instrument(&obj, items[BANK_INSTRUMENTS], bars, any, held, t);
+    friends_layer(now, &fp, 0, 0);
     Pose p = pose_now(now, t, &m);
     if (p.googly > 0) {                           /* silly: the instrument comes alive with stick-on googly eyes */
         Xf e = xf_child(&obj, 0, -6, 0);
@@ -524,8 +558,10 @@ static void stage_vehicles(uint32_t now, float t)
         for (int i = 0; i < 5; ++i)
             stroke(&screen, 120.0f + 70.0f * s, y0 + (float)i * 7.0f * s, 250, y0 + (float)i * 7.0f * s + 10.0f, 7.0f * s, bow[i]);
     }
+    friends_layer(now, &p, 1, 0);
     Xf body = xf(120 + m.dx - any * 10.0f, base - 50.0f * s - lift, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot * .5f);
     draw_vehicle(&body, idx, any, t, &p);
+    friends_layer(now, &p, 0, 0);
     if (a < .9f && !sleeping && !item_card_up(now))
         offer_top(vehicle_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
 }
@@ -547,8 +583,12 @@ static void stage_drums(uint32_t now, float t)
         for (unsigned i = 0; i < 5; ++i)
             slots[i] = fm_maxf(slots[i], (1.0f - boing) * .8f);
     float s = m.scale * .92f + .08f;
+    Pose fp = pose_now(now, t, &m);
+    fp.googly = 0;
+    friends_layer(now, &fp, 1, 0);
     Xf kit = xf(120, 132.0f - m.lift * .25f, s, s, m.rot * .5f);
     draw_kit(&kit, items[BANK_DRUMS], slots, keys27, t);
+    friends_layer(now, &fp, 0, 0);
     float a = age_s(hit_at, now);
     if (a < .6f && !sleeping && !item_card_up(now)) {
         int kit_i = items[BANK_DRUMS];
@@ -576,6 +616,7 @@ static void stage_songs(uint32_t now, float t)
     float bump = ok < .5f ? fm_sin_turns(ok / .5f * .5f) : 0;
     float sz = m.scale * .9f * (1.0f + .12f * bump);   /* the song's picture on the right, the sound on the left: side by side, no overlap */
     Xf star = xf(176 + m.dx * .5f, 96.0f - bump * 8.0f - m.lift * .4f, sz * (1.0f + m.sq) * m.flip, sz * (1.0f - m.sq), 0);
+    friends_layer(now, &p, 1, 1);
     draw_song_picture(&star, (int)index, fm_sin_turns(t * .25f) * .06f + m.rot, &p);
     /* the sound the song plays in, big in the front corner, as if it is playing the song */
     {
@@ -600,6 +641,7 @@ static void stage_songs(uint32_t now, float t)
             draw_kit(&a, idx, zero, zero, t);
         }
     }
+    friends_layer(now, &p, 0, 1);
     paper_still = 1;
     int target = song_note(s, pos) - 53;
     stroke(&screen, 22, 204, 218, 204, 4, C_DGREEN);

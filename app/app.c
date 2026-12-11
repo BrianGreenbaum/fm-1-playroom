@@ -71,6 +71,7 @@ void app_init(void)
     chord_mode = 0;
     select_at = 0;
     knob_size = 50;
+    knob_friends = 0;
     knob_silly = 0;
     knob_night = 10;
     knob_echo = 0;
@@ -152,6 +153,7 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
     float v = .45f + .55f * (float)velocity / 127.0f;
     uint32_t lock = plat_lock();
     sound_note_on((int)key, kind, idx, note + 12 * octave, v, 0);
+    sound_friends_on((int)key, kind, idx, note + 12 * octave, v);
     if (chord_mode && kind != SRC_DRUM) {
         /* a chord that always fits the C major keys: the 3rd and 5th up the white-key scale; black keys get a major chord */
         static const int8_t scale[7] = {0, 2, 4, 5, 7, 9, 11};
@@ -373,15 +375,22 @@ static void panel_input(void)
             toggle_song(now);
         }
     }
-    if (knob[0]) turn_knob(&knob_size, knob[0], "SIZE", now);
-    if (knob[1]) turn_knob(&knob_silly, knob[1], "SILLY", now);
-    if (knob[2]) {
+    /* K1 weather, K2 friends, K3 silly, K4 echo (Brian's order) */
+    if (knob[0]) {
         /* five weathers, one per click: no in-between stops */
         static const char *const weather_names[5] = {"SUNNY", "RAINY", "SNOWY", "SUNSET", "NIGHT"};
-        int zone = clamp(((int)knob_night - 10 + 10) / 20 + (knob[2] > 0 ? 1 : -1), 0, 4);
+        int zone = clamp(((int)knob_night - 10 + 10) / 20 + (knob[0] > 0 ? 1 : -1), 0, 4);
         knob_night = (uint8_t)(10 + zone * 20);
         show_meter(weather_names[zone], knob_night, now);
     }
+    if (knob[1]) {
+        /* friends, one per click, up to four */
+        static const char *const friend_names[5] = {"NO FRIENDS", "1 FRIEND", "2 FRIENDS", "3 FRIENDS", "4 FRIENDS"};
+        knob_friends = (uint8_t)clamp((int)knob_friends + (knob[1] > 0 ? 1 : -1), 0, 4);
+        show_meter(friend_names[knob_friends], knob_friends * 25u, now);
+        frame_pending = 1;
+    }
+    if (knob[2]) turn_knob(&knob_silly, knob[2], "SILLY", now);
     if (knob[3]) turn_knob(&knob_echo, knob[3], "ECHO", now);
 
     for (unsigned i = 0; i < NB; ++i) {
@@ -419,6 +428,7 @@ static void panel_input(void)
         } else {
             uint32_t lock = plat_lock();
             sound_note_off((int)i);
+            sound_friends_off((int)i);
             sound_note_off(CHORD_OWNER + (int)i);
             sound_note_off(CHORD_OWNER + 30 + (int)i);
             plat_unlock(lock);
@@ -482,7 +492,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "chords")) *got = chord_mode;
     else if (!strcmp(what, "sleeping")) *got = sleeping + deep_sleep;
     else if (!strcmp(what, "party")) *got = party_at && now - party_at < PARTY_MS;
-    else if (!strcmp(what, "size")) *got = knob_size;
+    else if (!strcmp(what, "friends")) *got = knob_friends;
     else if (!strcmp(what, "silly")) *got = knob_silly;
     else if (!strcmp(what, "night")) *got = knob_night;
     else if (!strcmp(what, "echo")) *got = knob_echo;

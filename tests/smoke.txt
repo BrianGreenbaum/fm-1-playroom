@@ -3,7 +3,7 @@ wait 1200
 expect canvas_cuts 0
 expect bank 0
 expect item 0
-expect size 50
+expect friends 0
 expect night 10
 # An animal key sounds and counts a note.
 tapkey 7 100
@@ -95,13 +95,26 @@ turn PRESET 1
 expect bank 4
 turn PRESET 1
 expect bank 0
-# Knobs: size, silly, night, echo.
-turn K1 2
-expect size 58
-turn K2 3
+# Knobs: weather, friends, silly, echo.
+# K2 friends: one more per click, up to four, each a beat behind.
+turn K2 1
+expect friends 1
+turn K2 5
+expect friends 4
+wait 1500
+tapkey 7 100
+wait 50
+expect voices 5
+wait 300
+shot friends_4.png
+wait 1500
+turn K2 -5
+expect friends 0
+wait 1500
+turn K3 3
 expect silly 12
 # Silly all the way: googly eyes, confetti, a paper-doll turn and a robot voice.
-turn K2 22
+turn K3 22
 expect silly 100
 wait 2000
 tapkey 12 100
@@ -113,35 +126,35 @@ shot silly_2.png
 wait 300
 shot silly_3.png
 wait 1500
-turn K2 -22
+turn K3 -22
 expect silly 12
-# K3 weather: sunny, rainy, snowy, sunset, night.
+# K1 weather: sunny, rainy, snowy, sunset, night.
 wait 1500
 tapkey 7 100
 wait 600
 shot wx_sunny.png
-turn K3 1
+turn K1 1
 expect night 30
 wait 1500
 tapkey 9 100
 wait 600
 shot wx_rainy.png
-turn K3 1
+turn K1 1
 expect night 50
 wait 1500
 shot wx_snowy.png
-turn K3 1
+turn K1 1
 expect night 70
 wait 1500
 shot wx_sunset.png
-turn K3 1
+turn K1 1
 expect night 90
 wait 1500
 shot wx_night.png
-turn K3 -1
-turn K3 -1
-turn K3 -1
-turn K3 -1
+turn K1 -1
+turn K1 -1
+turn K1 -1
+turn K1 -1
 expect night 10
 turn K4 1
 expect echo 4
