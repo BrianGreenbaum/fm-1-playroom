@@ -38,7 +38,7 @@ In the Songs bank with the song stopped, the next key of the tune blinks. Press 
 | HOME | Nap time (silent). |
 | SAVE, ARP, SEQ, REC | Ta-da, sparkle, drum roll and zap. |
 | OCT−, OCT+ | Move the keys down or up an octave, two each way. The lit button shows the keys are shifted. Songs and teaching are not affected. |
-| PLAY | Sing the selected song. |
+| PLAY | Sing the selected song in the current sound. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
 
 Mashing six keys at once starts a party. After a minute without input, the character takes a quiet nap, with Zz on the screen. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
 
