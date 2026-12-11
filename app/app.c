@@ -17,6 +17,7 @@ static const uint8_t singer_kind[8] = {SRC_INST, SRC_INST, SRC_INST, SRC_INST, S
 static const uint8_t singer_idx[8] = {INST_MUSICBOX, INST_PIANO, INST_XYLO, INST_FLUTE, AN_COW, AN_DUCK, AN_SHEEP, AN_CAT};
 
 #define NAP_MS 60000u
+#define DEEP_NAP_MS 120000u          /* two minutes into a nap: lowest backlight, every light off */
 #define PREVIEW_OWNER 201
 #define MASH_COUNT 6
 #define MASH_WINDOW_MS 800u
@@ -31,7 +32,7 @@ static uint32_t panel_buttons, panel_keys;
 static uint32_t last_input, wake_at, party_at, nap_at;
 static uint32_t mash_times[MASH_COUNT];
 static unsigned mash_cursor;
-static int sleeping, was_playing;
+static int sleeping, deep_sleep, was_playing;
 static uint32_t fx_at[TOY_KINDS];
 static uint32_t previous_lights = UINT32_MAX, previous_keys = UINT32_MAX, previous_mid = UINT32_MAX, previous_dim = UINT32_MAX;
 
@@ -96,6 +97,7 @@ static void wake_up(uint32_t now)
     if (!sleeping)
         return;
     sleeping = 0;
+    deep_sleep = 0;
     wake_at = now;
     plat_backlight(PLAT_BACKLIGHT_FULL);
     uint32_t lock = plat_lock();
@@ -272,9 +274,8 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
         if (next_key >= 0 && next_key < NKEYS && next_key != now_key) mid |= 1u << next_key;
     } else if (bank == BANK_SONGS) {
         int target = song_note(&songs[song], teach_pos) - 53;
-        if (target >= 0 && target < NKEYS) {
-            if (((now / 300u) & 1u) == 0) lit |= 1u << target;   /* full on, full off: easy to see */
-        }
+        if (target >= 0 && target < NKEYS)
+            lit |= 1u << target;          /* steady and full: Brian preferred solid to blinking */
         dim = 0;
         glow = 0;
     } else if (bank == BANK_DRUMS && items[BANK_DRUMS] != KIT_STEEL) {
@@ -291,6 +292,11 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
         toys_lit |= LED_PLAY_GREEN;
     else if (select_at && now - select_at < 6000u && ((now / 250u) & 1u) == 0)
         toys_lit |= LED_PLAY_GREEN;           /* a song was just picked: PLAY blinks green until pressed */
+    if (deep_sleep) {
+        toys_lit = lit = mid = dim = 0;
+        button_dim = 0;
+        glow = 0;
+    }
     if (toys_lit != previous_lights || lit != previous_keys || mid != previous_mid || dim != previous_dim) {
         plat_lights(toys_lit, lit, button_dim, dim, glow);
         plat_lights_mid(0, mid & ~lit);
@@ -402,6 +408,11 @@ static void panel_input(void)
         last_input = now;
     if (!sleeping && now - last_input > NAP_MS)
         fall_asleep(now);
+    if (sleeping && !deep_sleep && now - nap_at > DEEP_NAP_MS) {
+        deep_sleep = 1;               /* the FM-1 has no screen-off: dim it as far as it goes */
+        plat_backlight(PLAT_BACKLIGHT_MIN);
+        frame_pending = 1;
+    }
 
     update_lights(now, buttons, keys);
     panel_buttons = buttons;
@@ -441,7 +452,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "playing_song")) *got = (int)song_index;
     else if (!strcmp(what, "teach")) *got = (int)teach_pos;
     else if (!strcmp(what, "octave")) *got = octave;
-    else if (!strcmp(what, "sleeping")) *got = sleeping;
+    else if (!strcmp(what, "sleeping")) *got = sleeping + deep_sleep;
     else if (!strcmp(what, "party")) *got = party_at && now - party_at < PARTY_MS;
     else if (!strcmp(what, "size")) *got = knob_size;
     else if (!strcmp(what, "silly")) *got = knob_silly;

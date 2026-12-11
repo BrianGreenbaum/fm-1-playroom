@@ -97,6 +97,31 @@ expect teach 1
 tapkey 7 100
 tapkey 14 100
 expect teach 3
+wait 2600
+shot song_0.png
+turn SELECT 1
+wait 2600
+shot song_1.png
+turn SELECT 1
+wait 2600
+shot song_2.png
+turn SELECT 1
+wait 2600
+shot song_3.png
+turn SELECT 1
+wait 2600
+shot song_4.png
+turn SELECT 1
+wait 2600
+shot song_5.png
+turn SELECT 1
+wait 2600
+shot song_6.png
+turn SELECT 1
+wait 2600
+shot song_7.png
+turn SELECT 1
+expect song 0
 # PLAY sings the song, SELECT changes it.
 tap PLAY
 wait 300
@@ -125,6 +150,10 @@ expect toys 0
 wait 8000
 expect sleeping 1
 expect toys 0
+# Two more minutes asleep: deep nap, backlight at minimum and lights off.
+wait 115000
+expect sleeping 2
+shot deep_nap.png
 tapkey 7 80
 wait 100
 expect sleeping 0
