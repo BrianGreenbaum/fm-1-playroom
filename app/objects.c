@@ -4,17 +4,17 @@ static const char *const instrument_names[INST_COUNT] = {
     "PIANO", "GUITAR", "BANJO", "VIOLIN", "XYLOPHONE", "FLUTE", "TRUMPET", "MUSIC BOX",
 };
 static const char *const kit_names[KIT_COUNT] = {
-    "TOY DRUMS", "BONGOS", "POTS AND PANS", "BODY BAND", "ANIMAL DRUMS", "MARCHING BAND", "STEEL DRUM", "RAIN AND THUNDER",
+    "TOY DRUMS", "BONGOS", "POTS AND PANS", "BODY BAND", "ROCK DRUMS", "MARCHING BAND", "STEEL DRUM", "LATIN DRUMS",
 };
 static const char *const kit_words[KIT_COUNT][5] = {
     {"BOOM!", "TAP!", "BUM!", "BAP!", "CRASH!"},
     {"DUM!", "DOO!", "BONG!", "CLONK!", "SHAKA!"},
     {"BONG!", "CLANG!", "CRASH!", "TING!", "TINK!"},
     {"STOMP!", "CLAP!", "SNAP!", "POP!", "TOK!"},
-    {"WOOF!", "QUACK!", "MOO!", "MEOW!", "TWEET!"},
+    {"BOOM!", "CRACK!", "TSS!", "DOOM!", "CRASH!"},
     {"BOOM!", "RAT-A-TAT!", "BRRRM!", "CRASH!", "TING!"},
     {"PLINK!", "PLINK!", "PLINK!", "PLINK!", "PLINK!"},
-    {"RUMBLE!", "PITTER!", "SHHHH!", "DRIP!", "WHOOSH!"},
+    {"TUM!", "TOK!", "CLONK!", "SHAKA!", "JINGLE!"},
 };
 static const uint8_t bar_colors[8] = {C_RED, C_ORANGE, C_YELLOW, C_GREEN, C_BLUE, C_PURPLE, C_PINK, C_RED};
 
@@ -239,16 +239,26 @@ static void kit_piece(const Xf *t, int kit, int slot, float e, float time)
             circle(&p, 10, 6, 6, C_PINK, 0);
         }
         break;
-    case KIT_ANIMAL: {
-        static const int8_t who[5] = {AN_DOG, AN_DUCK, AN_COW, AN_CAT, AN_BIRD};
-        static const float spot[5][2] = {{-62, 62}, {-30, -10}, {6, 62}, {74, 62}, {44, -14}};
-        Pose ps = {.t = time, .mouth = e};
-        float lx, ly;
-        xf_apply(t, spot[slot][0], spot[slot][1] - e * 12.0f, &lx, &ly);
-        Xf head = xf(lx, ly, t->sx * .5f, t->sy * .5f, 0);
-        draw_animal(&head, who[slot], &ps);
+    case KIT_ROCK:
+        if (slot == 0) {                       /* kick drum, front head facing us */
+            float r = 48 * (1 - .08f * e);
+            ellipse(&p, 0, 0, r * (1 + .06f * e), r, C_DARK, 1);
+            circle(&p, 0, 0, r * .78f, C_LIGHT, 0);
+            star_shape(&p, 0, 0, 16, 7, 5, 0, C_RED, 0);
+        } else if (slot == 1) {                /* snare */
+            drum_body(&p, 0, 0, 56, 20, e, C_GREY, C_LIGHT);
+        } else if (slot == 2) {                /* hi-hat: the top cymbal drops onto the bottom */
+            stroke(t, x, y, x, y + 70, 3, C_DARK);
+            ellipse(&p, 0, 4, 26, 5, C_GOLD, 1);
+            ellipse(&p, 0, -4 + e * 6, 26, 5, C_YELLOW, 1);
+        } else if (slot == 3) {                /* tom */
+            drum_body(&p, 0, 0, 44, 24, e, C_RED, C_LIGHT);
+        } else {                               /* crash */
+            stroke(t, x, y, x, y + 118, 4, C_DARK);
+            Xf c = xf_child(t, x, y + e * 3, -.18f + fm_sin_turns(time * 3.0f) * .25f * e);
+            ellipse(&c, 0, 0, 34, 6 - e * 2, C_YELLOW, 1);
+        }
         break;
-    }
     case KIT_MARCH:
         if (slot == 0) {
             circle(&p, 0, 0, 48, C_RED, 1);
@@ -269,23 +279,28 @@ static void kit_piece(const Xf *t, int kit, int slot, float e, float time)
             poly(&p, hole, 3, C_BG, 0);
         }
         break;
-    case KIT_RAIN:
-        if (slot == 0) {
-            float bolt[12] = {-6, -30, 12, -30, 2, -6, 16, -6, -10, 34, -2, 4};
-            if (e > .1f) poly(&p, bolt, 6, C_YELLOW, 1);
-            else circle(&p, 0, 0, 10, C_GREY, 0);
-        } else if (slot == 3) {
-            float drop[8] = {0, -22, 12, 2, 0, 14, -12, 2};
-            poly(&p, drop, 4, C_BLUE, 1);
-        } else if (slot == 2) {
-            Xf s = xf_child(t, x, y, -.4f + e * .3f);
-            rounded(&s, -60, -8, 120, 16, 8, C_WOOD, 1);
-        } else if (slot == 4) {
-            for (unsigned i = 0; i < 3; ++i)
-                stroke(&p, -30.0f + e * 10, -10.0f + (float)i * 10.0f, 30.0f + e * 20, -14.0f + (float)i * 10.0f, 3, C_LIGHT);
-        } else {
-            for (unsigned i = 0; i < 4; ++i)
-                stroke(&p, -18.0f + (float)i * 12.0f, -14, -22.0f + (float)i * 12.0f, 4 + e * 10, 3, C_BLUE);
+    case KIT_LATIN:
+        if (slot < 2) {                        /* two tall congas */
+            float h = slot == 0 ? 74 : 62, w = slot == 0 ? 42 : 36;
+            drum_body(&p, 0, -h * .45f, w, h, e, slot == 0 ? C_WOOD : C_ORANGE, C_CREAM);
+            stroke(&p, -w * .5f, -h * .1f, w * .5f, -h * .1f, 3, C_DARK);
+        } else if (slot == 2) {                /* cowbell */
+            float bell[8] = {-14, -18, 14, -18, 20, 14, -20, 14};
+            Xf b = xf_child(t, x, y, fm_sin_turns(time * 6.0f) * .2f * e);
+            poly(&b, bell, 4, C_GREY, 1);
+            rounded(&b, -6, -26, 12, 10, 3, C_DGREY, 0);
+        } else if (slot == 3) {                /* shaker */
+            Xf s = xf_child(t, x, y, fm_sin_turns(time * 4.0f) * .5f * e);
+            ellipse(&s, 0, 0, 14, 22, C_RED, 1);
+            rounded(&s, -3, -40, 6, 22, 3, C_BROWN, 0);
+        } else {                               /* tambourine, jingles spin when hit */
+            Xf r = xf_child(t, x, y - e * 6, e * .5f);
+            circle(&r, 0, 0, 26, C_WOOD, 1);
+            circle(&r, 0, 0, 19, C_CREAM, 0);
+            for (unsigned i = 0; i < 6; ++i) {
+                float a = (float)i / 6.0f;
+                circle(&r, fm_sin_turns(a + .25f) * 23, fm_sin_turns(a) * 23, 4, C_GREY, 0);
+            }
         }
         break;
     default:
@@ -309,21 +324,12 @@ static void draw_kit(const Xf *t, int kit, const float *slots, const float *keys
         stroke(t, 70, 40, 76, 90, 4, C_DARK);
         return;
     }
-    if (kit == KIT_RAIN) {
-        for (unsigned i = 0; i < 5; ++i)
-            circle(t, -70.0f + (float)i * 35.0f, -70.0f - (float)((i * 7u) % 3u) * 8.0f, 34, night_mode ? C_GREY : C_LIGHT, 1);
-        ellipse(t, 0, -54, 100, 22, night_mode ? C_GREY : C_LIGHT, 0);
-        for (unsigned i = 0; i < 9; ++i) {
-            float fall = fm_floorf((float)paper_step * .5f + (float)i * .37f), y = -24.0f + (float)(((unsigned)fall * 13u + i * 29u) % 70u);
-            stroke(t, -88.0f + (float)i * 22.0f, y, -91.0f + (float)i * 22.0f, y + 10, 3, C_BLUE);
-        }
-    }
-    if (kit == KIT_TOY || kit == KIT_MARCH) {
+    if (kit == KIT_TOY || kit == KIT_MARCH || kit == KIT_ROCK) {
         stroke(t, -60, 26, -70, 66, 4, C_DARK);
         stroke(t, -60, 26, -50, 66, 4, C_DARK);
     }
-    static const uint8_t order[5] = {4, 2, 3, 1, 0}, animal_order[5] = {4, 1, 0, 2, 3};
-    const uint8_t *o = kit == KIT_ANIMAL ? animal_order : order;
+    static const uint8_t order[5] = {4, 2, 3, 1, 0};
+    const uint8_t *o = order;
     for (unsigned i = 0; i < 5; ++i)
         kit_piece(t, kit, o[i], slots[o[i]], time);
 }

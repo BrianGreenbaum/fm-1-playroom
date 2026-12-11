@@ -11,7 +11,7 @@
 
 enum { SRC_ANIMAL, SRC_INST, SRC_DRUM };
 enum { INST_PIANO, INST_GUITAR, INST_BANJO, INST_VIOLIN, INST_XYLO, INST_FLUTE, INST_TRUMPET, INST_MUSICBOX, INST_COUNT };
-enum { KIT_TOY, KIT_BONGO, KIT_POTS, KIT_BODY, KIT_ANIMAL, KIT_MARCH, KIT_STEEL, KIT_RAIN, KIT_COUNT };
+enum { KIT_TOY, KIT_BONGO, KIT_POTS, KIT_BODY, KIT_ROCK, KIT_MARCH, KIT_STEEL, KIT_LATIN, KIT_COUNT };
 enum { AN_COW, AN_DUCK, AN_CAT, AN_DOG, AN_SHEEP, AN_FROG, AN_BIRD, AN_LION, AN_PIG, AN_HORSE, AN_CHICK, AN_OWL,
        AN_ELEPHANT, AN_DONKEY, AN_GOAT, AN_ROOSTER, ANIMAL_COUNT };
 enum { TOY_NONE, TOY_BOING, TOY_SPARKLE, TOY_SIREN, TOY_WHOOSH, TOY_PARTY, TOY_POP, TOY_HONK, TOY_ZAP,
@@ -77,12 +77,12 @@ static const Drum kits[KIT_COUNT][5] = {
         {D_TONE(620, 190, 45, 28, 1), 0, 1, .1f, 0, 0, 0, 0, 1, -1, 0, 0},
         {D_TONE(900, 700, 30, 40, .9f), .1f, 80, .3f, 0, 0, 0, 0, 1, -1, 0, 0},
     },
-    [KIT_ANIMAL] = {
-        {D_NONE, 0, 1, 0, 0, 0, 0, 0, 1, AN_DOG, -5, 3},
-        {D_NONE, 0, 1, 0, 0, 0, 0, 0, 1, AN_DUCK, 0, 4},
-        {D_NONE, 0, 1, 0, 0, 0, 0, 0, 1, AN_COW, -2, 3},
-        {D_NONE, 0, 1, 0, 0, 0, 0, 0, 1, AN_CAT, 2, 4},
-        {D_NONE, 0, 1, 0, 0, 0, 0, 0, 1, AN_BIRD, 5, 5},
+    [KIT_ROCK] = {      /* kick, snare, hi-hat, tom, crash */
+        {D_TONE(150, 48, 30, 7, 1.25f), .15f, 60, .3f, 0, 0, 0, 0, 1, -1, 0, 0},
+        {D_TONE(195, 175, 40, 18, .5f), .95f, 13, .6f, 1, 0, 0, 0, 1, -1, 0, 0},
+        {D_NONE, .35f, 45, .85f, 1, 0, .8f, 3500, 38, -1, 0, 0},
+        {D_TONE(125, 95, 14, 8, 1.0f), .06f, 30, .3f, 0, 0, 0, 0, 1, -1, 0, 0},
+        {D_NONE, .6f, 1.7f, .75f, 1, 0, .35f, 4300, 1.4f, -1, 0, 0},
     },
     [KIT_MARCH] = {
         {D_TONE(115, 52, 16, 4, 1.2f), .20f, 10, .05f, 0, 0, 0, 0, 1, -1, 0, 0},
@@ -92,12 +92,12 @@ static const Drum kits[KIT_COUNT][5] = {
         {D_TONE(2850, 2850, 1, 1.6f, .45f), 0, 1, .1f, 0, 0, .20f, 7610, 2.2f, -1, 0, 0},
     },
     [KIT_STEEL] = {{D_NONE, 0, 1, 0, 0, 0, 0, 0, 1, -1, 0, 0}},
-    [KIT_RAIN] = {
-        {D_TONE(52, 40, 2, 2.5f, .5f), 1.3f, 0.9f, .02f, 0, 0, 0, 0, 1, -1, 0, 0},
-        {D_NONE, .55f, 5, .7f, 1, 0, 0, 0, 1, -1, 0, 0},
-        {D_NONE, .50f, 1.2f, .25f, 1, 0, 0, 0, 1, -1, 0, 0},
-        {D_TONE(1150, 2500, -30, 28, .9f), 0, 1, .1f, 0, 0, 0, 0, 1, -1, 0, 0},
-        {D_NONE, .55f, 1.3f, .06f, 0, 0, 0, 0, 1, -1, 0, 0},
+    [KIT_LATIN] = {     /* low conga, high conga, cowbell, shaker, tambourine */
+        {D_TONE(185, 165, 50, 9, 1.0f), .18f, 60, .5f, 0, 0, 0, 0, 1, -1, 0, 0},
+        {D_TONE(270, 248, 50, 11, 1.0f), .2f, 70, .5f, 0, 0, 0, 0, 1, -1, 0, 0},
+        {D_TONE(810, 800, 1, 14, .25f), .02f, 60, .5f, 1, 0, .9f, 560, 9, -1, 0, 0},
+        {D_NONE, .6f, 16, .75f, 1, 0, 0, 0, 1, -1, 0, 0},
+        {D_NONE, .5f, 8, .8f, 1, 0, .55f, 5200, 6, -1, 0, 0},
     },
 };
 #undef D_TONE
@@ -466,16 +466,8 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 } else {
                     env = fm_expf(-t * d->noise_decay);
                 }
-                if (v->idx == KIT_RAIN && v->slot == 4)
-                    env *= fm_minf(1.0f, t * 3.0f);
-                if (v->idx == KIT_RAIN && (v->slot == 1 || v->slot == 2))
-                    env *= frand() > .55f ? 1.6f : .35f;
                 v->lp += d->noise_cut * (n - v->lp);
                 float shaped = d->noise_high ? n - v->lp : v->lp;
-                if (v->idx == KIT_RAIN && v->slot == 2) {
-                    v->lp2 += (.04f + .3f * t) * (shaped - v->lp2);
-                    shaped = v->lp2 * 2.5f;
-                }
                 out += shaped * env * d->noise;
             }
             if (d->metal > 0) {
@@ -675,12 +667,12 @@ static void song_tick(unsigned frames)
     song_trigger();
 }
 
-/* who sings the song: the current sound; drum kits sing on the steel drum (or the animal kit) */
+/* who sings the song: the current sound; drum kits sing on the steel drum */
 static void song_set_source(int kind, int idx)
 {
     song_source_kind = kind;
     song_source_idx = idx;
-    if (kind == SRC_DRUM && idx != KIT_ANIMAL)
+    if (kind == SRC_DRUM)
         song_source_idx = KIT_STEEL;
 }
 
