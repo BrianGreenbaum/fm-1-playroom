@@ -15,8 +15,8 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 | Bank | Choices |
 | --- | --- |
 | Animals | Cow, duck, cat, dog, sheep, frog, bird, lion, pig, horse, chick, owl, elephant, donkey, goat and rooster. One animal sings at a time, and each new key cuts the last call short so runs sound like a tune. Calls with a clear pitch are tuned so each key plays its real note. The pig uses a second call on the black keys. |
-| Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet, music box, saxophone, bass and electric guitar. |
-| Drums | Only the lit keys play drums: C, D, E, F and G, twice an octave apart, one drum each. Kits: toy drums, bongos, pots and pans, body band, rock drums (kick, snare, hi-hat, tom, crash), marching band, steel drum, and Latin drums (two congas, cowbell, shaker, tambourine). |
+| Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet, music box, saxophone, bass and electric guitar. The piano has two detuned strings and a felt hammer, the violin two bowed strings, the trumpet and flute a late vibrato, and everything plays in a small room reverb. |
+| Drums | Only the lit keys play drums: C, D, E, F and G, twice an octave apart, one drum each. Kits: toy drums (bass, snare, deep boom tom, bright pop tom, cymbal), bongos, pots and pans, body band, rock drums (kick, snare, hi-hat, tom, crash), marching band (bass drum, snare, rim click, cymbal, triangle), steel drum, and Latin drums (deep tumba, high conga slap, cowbell, shaker, tambourine). |
 | Songs | Twinkle Twinkle, Mary's Lamb, Old MacDonald, Row Your Boat, Happy Birthday, London Bridge, Frère Jacques and Itsy Bitsy Spider. |
 
 ## Songs and teaching
