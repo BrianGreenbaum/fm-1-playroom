@@ -208,12 +208,17 @@ static Voice *voice_for(int owner)
         if (v->on && v->owner == owner)
             return v;
     }
+    /* none free: take the oldest, preferring one already let go, then a friend's, over a held note */
+    unsigned best_rank = 0;
     for (unsigned i = 0; i < VOICE_COUNT; ++i) {
         Voice *v = &voices[i];
         if (!v->on)
             return v;
-        if (v->serial < best->serial)
+        unsigned rank = !v->gate ? 2u : v->owner >= 300 && v->owner < 500 ? 1u : 0u;
+        if (rank > best_rank || (rank == best_rank && v->serial < best->serial)) {
             best = v;
+            best_rank = rank;
+        }
     }
     return best;
 }
@@ -328,6 +333,9 @@ static void sound_note_off(int owner)
 #define FRIEND_OWNER 300
 static int friend_owner(int f, int slot) { return FRIEND_OWNER + 32 * f + slot; }
 
+/* With friends on, everyone plays a little softer so the choir is fuller, not louder. */
+static float friends_norm(void) { return 1.0f / (1.0f + .22f * (float)knob_friends); }
+
 static void sound_friends_on(int slot, int kind, int idx, int note, float velocity)
 {
     static const float detune[5] = {0, .11f, -.13f, .21f, -.24f};   /* semitones: about 11 to 24 cents */
@@ -335,7 +343,7 @@ static void sound_friends_on(int slot, int kind, int idx, int note, float veloci
     for (int f = 1; f <= (int)knob_friends && f <= 4; ++f) {
         int owner = friend_owner(f, slot);
         note_detune = detune[f];
-        sound_note_on(owner, kind, idx, note, velocity * .5f, 0);
+        sound_note_on(owner, kind, idx, note, velocity * .42f * friends_norm(), 0);
         note_detune = 0;
         for (unsigned j = 0; j < VOICE_COUNT; ++j)
             if (voices[j].on && voices[j].owner == owner && voices[j].t == 0)
@@ -881,7 +889,7 @@ static void song_trigger(void)
     const Song *s = &songs[song_index];
     unsigned i = song_pos;
     sound_note_off(SONG_OWNER);
-    sound_note_on(SONG_OWNER, song_source_kind, song_source_idx, song_note(s, i), .82f, 1);
+    sound_note_on(SONG_OWNER, song_source_kind, song_source_idx, song_note(s, i), .82f * friends_norm(), 1);
     sound_friends_off(31);
     sound_friends_on(31, song_source_kind, song_source_idx, song_note(s, i), .82f);   /* friends sing the song too */
     float ms = (float)s->unit_ms * (float)song_len(s, i);
@@ -947,6 +955,11 @@ static void sound_midi(void)
         (void)pkt;   /* MIDI in is ignored: the toy plays from its own panel */
 }
 
+#ifdef PLAT_HOST
+static float peak_seen;
+#endif
+#define LIM_THRESH .5f
+static float lim_env;
 void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 {
     sound_midi();
@@ -1078,7 +1091,18 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
                 y += c * .018f * wx[WX_NIGHT] * amb_env;
             }
         }
+        /* a gentle limiter: when many voices stack (friends, chords) the level is turned down smoothly
+           instead of pushing the soft clipper into distortion. Instant attack, ~0.2 s release. */
+        {
+            float a = fm_fabsf(y);
+            lim_env = a > lim_env ? a : lim_env * .99989f;
+            float g = lim_env > LIM_THRESH ? LIM_THRESH / lim_env : 1.0f;
+            y *= g;
+        }
         warm_lp_l += warm_coeff * (y - warm_lp_l);
+#ifdef PLAT_HOST
+        if (fm_fabsf(warm_lp_l * 1.1f) > peak_seen) peak_seen = fm_fabsf(warm_lp_l * 1.1f);
+#endif
         float out = clip(warm_lp_l * 1.1f) * gain;
         stereo[2 * n] = (int32_t)out;
         stereo[2 * n + 1] = (int32_t)out;

@@ -150,7 +150,7 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
     current_source(&kind, &idx);
     float v = .45f + .55f * (float)velocity / 127.0f;
     uint32_t lock = plat_lock();
-    sound_note_on((int)key, kind, idx, note + 12 * octave, v, 0);
+    sound_note_on((int)key, kind, idx, note + 12 * octave, v * friends_norm(), 0);
     sound_friends_on((int)key, kind, idx, note + 12 * octave, v);
     if (chord_mode && kind != SRC_DRUM) {
         /* a chord that always fits the C major keys: the 3rd and 5th up the white-key scale; black keys get a major chord */
@@ -515,6 +515,7 @@ int app_expect(const char *what, int *got)
         for (unsigned i = 0; i < VOICE_COUNT; ++i)
             *got += voices[i].on;
     } else if (!strcmp(what, "notes")) *got = (int)note_serial;
+    else if (!strcmp(what, "peak")) { *got = (int)(peak_seen * 100.0f); peak_seen = 0; }
     else return 0;
     return 1;
 }
