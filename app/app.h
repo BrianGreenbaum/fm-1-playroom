@@ -4,8 +4,9 @@
 
 #define APP_NAME "PLAYROOM"
 #define APP_SPLASH_RGB RGB(246, 215, 167)
-#define APP_BLOCK 128u
+#define APP_BLOCK 256u
 #define APP_CANVAS_PX (240u * 240u)
+#define APP_FONT_CACHE 6144u
 #define APP_SPLASH
 #define APP_TOUCH
 /* A grown-up ceiling: MASTER's top reaches about 70 % of the platform's full level. */
