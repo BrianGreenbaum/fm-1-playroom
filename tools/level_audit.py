@@ -25,11 +25,11 @@ import json, os, re, subprocess, sys, collections
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOST = os.path.join(ROOT, 'app', 'build', 'host', 'playroom_host')
 OUT = '/tmp/playroom_level_audit'
-BANKS = [('animal', 16), ('inst', 12), ('drums', 8), ('vehicle', 8)]
+BANKS = [('animal', 16), ('inst', 12), ('drums', 8), ('vehicle', 9)]
 NAMES = {'animal': ["cow", "duck", "cat", "dog", "sheep", "frog", "bird", "lion", "pig", "horse", "chick", "owl", "elephant", "donkey", "goat", "rooster"],
          'inst': ["piano", "guitar", "banjo", "violin", "xylophone", "flute", "trumpet", "music box", "sax", "bass", "electric guitar", "clarinet"],
          'drums': ["toy drums", "bongos", "pots and pans", "body band", "rock", "marching", "steel drum", "latin"],
-         'vehicle': ["car", "train", "fire truck", "plane", "boat", "bike", "tractor", "rocket"]}
+         'vehicle': ["car", "train", "fire truck", "plane", "boat", "bike", "tractor", "rocket", "police car"]}
 SETUPS = {
     'plain': [],
     'friends4': ['turn K2 1'] * 4,

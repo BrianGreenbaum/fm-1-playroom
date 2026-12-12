@@ -1,10 +1,10 @@
 /* Vehicles: paper cut-outs about 200 wide, facing left like the animals. Wheels touch y = 50. */
 
 static const char *const vehicle_names[VEH_COUNT] = {
-    "CAR", "TRAIN", "FIRE TRUCK", "PLANE", "BOAT", "BIKE", "TRACTOR", "ROCKET",
+    "CAR", "TRAIN", "FIRE TRUCK", "PLANE", "BOAT", "BIKE", "TRACTOR", "ROCKET", "POLICE CAR",
 };
 static const char *const vehicle_words[VEH_COUNT] = {
-    "BEEP BEEP!", "CHOO CHOO!", "WEE-OO!", "ZOOM!", "TOOT TOOT!", "RING RING!", "PUTT PUTT!", "BLAST OFF!",
+    "BEEP BEEP!", "CHOO CHOO!", "WEE-OO!", "ZOOM!", "TOOT TOOT!", "RING RING!", "PUTT PUTT!", "BLAST OFF!", "WOO WOO!",
 };
 
 static void wheel(const Xf *t, float x, float y, float r, float spin)
@@ -45,6 +45,25 @@ static void draw_vehicle(const Xf *t, int idx, float any, float time, const Pose
         const float win[8] = {-38, -10, -24, -38, 4, -38, 4, -10};
         poly(t, win, 4, C_SKY2, 0);
         rounded(t, 10, -38, 26, 28, 4, C_SKY2, 0);
+        face(t, -16, -26, 3.5f, p);
+        circle(t, -80, 4, 7, C_YELLOW, 0);
+        rounded(t, -90, 20, 22, 7, 3, C_GREY, 0);
+        wheel(t, -50, 32, 18, spin);
+        wheel(t, 50, 32, 18, spin);
+        break;
+    }
+    case VEH_POLICE: {
+        int on = ((unsigned)(time * 5.0f)) & 1u;
+        rounded(t, -22, -56, 22, 12, 4, on && any > .05f ? C_BLUE : C_RED, 0);     /* the light bar flashes */
+        rounded(t, 0, -56, 22, 12, 4, on && any > .05f ? C_RED : C_BLUE, 0);
+        const float cabin[8] = {-50, -8, -30, -46, 36, -46, 58, -8};
+        poly(t, cabin, 4, C_LIGHT, 1);
+        rounded(t, -86, -12, 172, 44, 16, C_LIGHT, 1);
+        rounded(t, -86, 6, 172, 14, 4, C_BLUE, 0);
+        const float win[8] = {-38, -10, -24, -40, 4, -40, 4, -10};
+        poly(t, win, 4, C_SKY2, 0);
+        rounded(t, 10, -40, 26, 30, 4, C_SKY2, 0);
+        star_shape(t, 22, 0, 9, 4, 5, 0, C_GOLD, 0);
         face(t, -16, -26, 3.5f, p);
         circle(t, -80, 4, 7, C_YELLOW, 0);
         rounded(t, -90, 20, 22, 7, 3, C_GREY, 0);

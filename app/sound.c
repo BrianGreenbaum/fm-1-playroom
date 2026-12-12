@@ -12,7 +12,7 @@ static int quiet_owner(int owner) { return (owner >= CHORD_OWNER && owner < SONG
 #define TOY_COUNT 2
 
 enum { SRC_ANIMAL, SRC_INST, SRC_DRUM, SRC_VEHICLE };
-enum { VEH_CAR, VEH_TRAIN, VEH_FIRE, VEH_PLANE, VEH_BOAT, VEH_BIKE, VEH_TRACTOR, VEH_ROCKET, VEH_COUNT };
+enum { VEH_CAR, VEH_TRAIN, VEH_FIRE, VEH_PLANE, VEH_BOAT, VEH_BIKE, VEH_TRACTOR, VEH_ROCKET, VEH_POLICE, VEH_COUNT };
 enum { INST_PIANO, INST_GUITAR, INST_BANJO, INST_VIOLIN, INST_XYLO, INST_FLUTE, INST_TRUMPET, INST_MUSICBOX,
        INST_SAX, INST_BASS, INST_EGUITAR, INST_CLARINET, INST_COUNT };
 enum { KIT_TOY, KIT_BONGO, KIT_POTS, KIT_BODY, KIT_ROCK, KIT_MARCH, KIT_STEEL, KIT_LATIN, KIT_COUNT };
@@ -270,7 +270,7 @@ static float note_detune;   /* semitones added to the next sound_note_on, for fr
 static const float trim_animal[ANIMAL_COUNT] = {0.70f, 0.70f, 0.68f, 0.68f, 0.68f, 0.70f, 0.70f, 0.70f, 0.70f, 0.70f, 0.71f, 0.68f, 0.68f, 0.68f, 0.70f, 0.68f};
 static const float trim_inst[INST_COUNT] = {0.94f, 1.30f, 0.23f, 1.15f, 0.71f, 0.97f, 1.30f, 0.83f, 0.83f, 0.83f, 1.30f, 1.30f};
 static const float trim_kit[KIT_COUNT] = {0.78f, 0.82f, 1.17f, 0.87f, 0.66f, 0.72f, 0.91f, 0.70f};   /* drums peak a little hotter (0.37): short hits, the limiter has room */
-static const float trim_vehicle[VEH_COUNT] = {0.86f, 0.70f, 1.30f, 0.70f, 0.59f, 0.97f, 0.68f, 0.86f};
+static const float trim_vehicle[VEH_COUNT] = {0.86f, 0.70f, 1.30f, 0.70f, 0.59f, 0.97f, 0.68f, 0.86f, 2.40f};
 static float level_trim(int kind, int idx)
 {
     return kind == SRC_ANIMAL ? trim_animal[idx] : kind == SRC_INST ? trim_inst[idx] : kind == SRC_DRUM ? trim_kit[idx] : trim_vehicle[idx];
@@ -371,7 +371,7 @@ static int friend_owner(int f, int slot) { return FRIEND_OWNER + 32 * f + slot; 
 /* With friends on, everyone plays a little softer so the choir is fuller, not louder. */
 static float friends_norm(void) { return 1.0f / (1.0f + .22f * (float)knob_friends); }
 
-static volatile uint32_t cpu_load;   /* the audio render's load, % of its budget (device; ~0 elsewhere) */
+static volatile uint32_t cpu_load, cpu_peak;   /* the audio render's load, % of its budget (device; ~0 elsewhere) */
 
 static void sound_friends_on(int slot, int kind, int idx, int note, float velocity)
 {
@@ -717,6 +717,14 @@ static void render_voice(Voice *v, unsigned index, float vib, unsigned frames)
                 v->lp += .2f * (frand() - v->lp);
                 out = (s * .8f + v->lp * .6f) * env * fm_minf(1.0f, t * 100.0f);
                 if (!v->gate) rel *= release_step(.12f);
+                break;
+            }
+            case VEH_POLICE: {                                 /* woo-woo: a bright two-tone siren, high then low */
+                float d = dt * ((((unsigned)(t * 2.4f)) & 1u) ? .79f : 1.0f);
+                float s = saw(&v->ph[0], d) * .6f + sine_step(&v->ph[1], d);
+                v->lp += .3f * (s - v->lp);
+                out = v->lp * fm_minf(1.0f, t * 60.0f) * .42f;
+                if (!v->gate) rel *= release_step(.15f);
                 break;
             }
             default: {                                         /* blast off: a roar and a tone that climbs */
@@ -1134,6 +1142,8 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
     /* CPU guard: if the last renders ran hot, fade out the least important voice (one let go, or a friend's,
        or the oldest) so the audio never runs late, which on the FM-1 sounds like a stuck buzz */
     cpu_load = plat_cpu_pct();
+    if (cpu_load > cpu_peak)
+        cpu_peak = cpu_load;
     /* no denormals: decaying state is snapped to zero once it is far below hearing, because tiny
        floats can be very slow on an embedded FPU and would eat the render's budget in silence */
     if (fm_fabsf(mix_env) < 1e-5f) mix_env = 0;
@@ -1260,7 +1270,13 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
                 click_phase -= 1.0f;
             click_gain *= .9965f;
         }
-        float tap = echo_buf[(echo_head - 3600u) & (ECHO_SIZE - 1u)] * (1.0f / 32768.0f);
+        /* the echo line runs at a quarter rate: read it smoothly between its stored samples, since holding
+           each one for four output samples left a fizzy, hissy edge on every echo */
+        float tap;
+        {
+            float older = echo_buf[(echo_head - 3601u) & (ECHO_SIZE - 1u)], newer = echo_buf[(echo_head - 3600u) & (ECHO_SIZE - 1u)];
+            tap = (older + (newer - older) * (float)quarter * .25f) * (1.0f / 32768.0f);
+        }
         echo_in += .2f * (x * .5f + tap * echo_feedback - echo_in);   /* half in, twice out: the repeats never pile up past full scale */
         if (++quarter == 4u) {
             quarter = 0;
