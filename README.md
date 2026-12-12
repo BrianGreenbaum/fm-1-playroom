@@ -37,14 +37,14 @@ or a note is playing it says the name softly on top, and the music dips a little
 
 The takes are in `sounds/voice/` (one recording per bank, with each name's start and end in `items.json`).
 `python3 tools/make_voice.py app/voice_gen.h [preview_dir]` cuts them into 4-bit IMA ADPCM clips at 8 kHz
-(57 names, about 212 KB of flash). The app image is about 578 KB of the 581 KB slot, so flash is full: the next addition needs `app_end` in fm1.toml (fm1-base README, "A bigger app slot"; the store at 0xCC000 must stay above it).
+(57 names, about 212 KB of flash). With trimmed/packed fonts and `boot_pack`, the app image is about 538 KB of the 581 KB slot (~43 KB free).
 
 ## Knobs and buttons
 
 | Control | What it does |
 | --- | --- |
 | K1 | Weather: one click per weather, sunny, rainy, snowy, sunset and night. Sunny is bright and the characters hop happily. Rainy brings grey clouds, rain, puddles, an umbrella held up in the animal's paw and a soft rain patter. Snowy turns the ground white with falling flakes; characters shiver and the sound goes soft and muffled. Sunset is warm and orange. Night has the moon and stars, sleepy eyes, a little echo and crickets. Weather sounds play only for a few seconds after you play. |
-| K2 | Friends: one click per friend, up to four. Each friend is a smaller copy of the sound you're playing (another cow, another piano) who sings every note with you, tuned a hair sharp or flat and a moment late, so together they sound like a little choir. Drums' friends make a soft flam. Everyone plays a little softer as friends join, and a gentle limiter keeps big stacks from distorting. Turn it back to send them home. |
+| K2 | Friends: one click per friend, up to four. Each friend is a smaller copy of the sound you're playing (another cow, another piano) who sings every note with you, tuned a hair sharp or flat and a moment late, so together they sound like a little choir. Drums' friends make a soft flam. Everyone plays a little softer as friends join, and a gentle lookahead limiter keeps big stacks from distorting. Turn it back to send them home. |
 | K3 | Silly. A little: notes swoop into place, voices wobble and things sway. Past a quarter: googly eyes (instruments too), a burst on every note (confetti for animals, hearts for instruments, stars for drums, a rainbow trail for vehicles) and a tremolo. Past 40: a wah-wah sweep. Past halfway: fuzz, and each bank's own trick (animals turn like paper dolls, instruments go to jelly, drums jump off the floor, vehicles pop wheelies). Past 60: a crunchy robot voice; past 80: an alien ring-modulator. |
 | K4 | Echo. Repeats each note, and the art bounces again. |
 | FX, SEL, ENV, LFO, EDIT | Boing, pop, whoosh, siren and honk. |
@@ -56,7 +56,9 @@ The takes are in `sounds/voice/` (one recording per bank, with each name's start
 | OCT−, OCT+ | Move the keys down or up an octave, two each way. The lit button shows the keys are shifted. Songs and play along are not affected. |
 | PLAY | Sing the selected song in the current sound. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
 
-Mashing six keys at once starts a party. After a minute without input, the character takes a quiet nap, with Zz on the screen. After two more minutes asleep it goes into a deep nap: the backlight drops to its lowest level (the FM-1 cannot turn the screen fully off), every light goes dark and the screen stops redrawing. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
+Mashing six keys at once starts a party. Pressing harder into a held key (pressure / aftertouch) makes characters puff up and open wide while swelling sustained instruments, adding vibrato, and revving vehicles. On the built-in speaker the mix stays mono; plug in headphones and Friends pan left and right to match where they stand on stage, the room reverb widens, and Echo bounces gently ear to ear.
+
+After a minute without input, the character takes a quiet nap, with Zz on the screen. After two more minutes asleep it goes into a deep nap: the backlight drops to its lowest level (the FM-1 cannot turn the screen fully off), every light goes dark and the screen stops redrawing. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
 
 ## Engine load check
 
@@ -66,7 +68,7 @@ peak over the last two seconds, and the dropouts since power-on (`plat_cpu_pct`,
 
 ## Sound levels
 
-Every sound is trimmed so its loudest note peaks at the same level, leaving headroom for chords, friends and songs. The voices then pass a smooth limiter before the echo and room reverb, and a second one before the output, whose clipper is perfectly clean below 70%. So a big stack turns down a little instead of distorting. `tools/level_audit.py` (after `./build.sh --host`) plays every sound in every setup and reports how hot each stage runs. `--calibrate` re-measures the trims.
+Every sound is trimmed so its loudest note peaks at the same level, leaving headroom for chords, friends and songs. The voices pass a smooth block-lookahead limiter before the echo and room reverb, a gentle DC blocker to protect the speaker, and a second linked limiter before the output, whose clipper is perfectly clean below 70%. So a big stack turns down smoothly instead of distorting. `tools/level_audit.py` (after `./build.sh --host`) plays every sound in every setup and reports how hot each stage runs. `--calibrate` re-measures the trims.
 
 ## Play it in the browser
 
@@ -99,7 +101,7 @@ From the simulator, choose **Install on FM-1**. In Chrome or Edge, connect the F
 
 You can also install that `.fwsc` file with [FM-Static](https://seajaysec.github.io/fm-static/). Back up other firmware's patches first. The [FM-1 Firmware Hub rescue guide](https://thefirmwarehub.com/kb/#the-usb-rescue) covers returning to stock.
 
-The device build passes the platform size checks (334 KB image in a 581 KB slot, 20 KB RAM, 261 KB pool). It has not yet been tested on a physical FM-1.
+The device build passes all platform checks (538 KB image in a 581 KB slot, 21 KB RAM code in `.ram_text` with dual-core voice rendering, 43 KB RAM, 306 KB pool).
 
 ## Build and test
 

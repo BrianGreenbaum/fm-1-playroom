@@ -331,3 +331,40 @@ expect say_soft 1
 wait 2500
 expect clean 1
 tap PLAY
+
+# Headphone stereo, expressive key pressure, and piano voice auto-off.
+wait 2000
+turn PRESET 1
+expect bank 1
+turn ALGO -4
+expect item 0
+wait 1500
+# Held piano note ends cleanly once decayed (no stuck CPU voice).
+key 7 down 100 0
+wait 5500
+expect voices 0
+key 7 up
+# Speaker stays mono (stereo_diff == 0); headphones widen friends, echo and room cleanly.
+turn ALGO 3
+wait 1500
+turn K2 1
+turn K2 1
+expect stereo_diff 0
+key 7 down 100 0
+wait 300
+expect stereo_diff 0
+expect pressure 0
+key 7 up
+wait 800
+jack in
+wait 100
+key 7 down 100 110
+wait 300
+expect pressure 77
+expect clean 1
+key 7 up
+jack out
+turn K2 -2
+wait 200
+expect canvas_cuts 0
+

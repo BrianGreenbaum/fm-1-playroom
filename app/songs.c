@@ -1,12 +1,6 @@
 /* Public-domain nursery songs, written as (MIDI note, length in sixteenths) pairs.
    Every note sits on the panel's 27 keys, F3 (53) to G5 (79), so the key lights can teach it. */
 
-typedef struct {
-    const char *name;
-    uint16_t unit_ms;          /* one sixteenth */
-    uint16_t count;
-    const uint8_t *notes;      /* note, length, note, length ... */
-} Song;
 
 #define C3 48
 #define G3 55
@@ -89,7 +83,7 @@ static const uint8_t silent_notes[] = {
 };
 
 #define SONG(name, ms, notes) {name, ms, sizeof notes / 2u, notes}
-static const Song songs[] = {
+const Song songs[SONG_COUNT] = {
     SONG("TWINKLE TWINKLE", 135, twinkle_notes),
     SONG("MARY'S LAMB", 125, mary_notes),
     SONG("OLD MACDONALD", 115, macdonald_notes),
@@ -103,8 +97,4 @@ static const Song songs[] = {
     SONG("MERRY CHRISTMAS", 110, wish_notes),
     SONG("SILENT NIGHT", 170, silent_notes),
 };
-#define SONG_COUNT ((int)(sizeof songs / sizeof songs[0]))
 #undef SONG
-
-static int song_note(const Song *s, unsigned i) { return s->notes[2u * (i % s->count)]; }
-static unsigned song_len(const Song *s, unsigned i) { return s->notes[2u * (i % s->count) + 1u]; }

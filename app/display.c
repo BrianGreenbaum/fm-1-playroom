@@ -454,6 +454,12 @@ static Motion motion(uint32_t now, float t)
         m.sq += .03f * fm_sin_turns(t * .2f) * wx_w[WX_NIGHT];
     }
     m.scale = size * (.4f + .6f * in);
+    if (active_pressure && !sleeping) {
+        float pr = (float)active_pressure * (1.0f / 127.0f);
+        m.scale *= 1.0f + .14f * pr;
+        if (pr * .85f > m.mouth)
+            m.mouth = pr * .85f;
+    }
     return m;
 }
 
@@ -468,8 +474,8 @@ static Pose pose_now(uint32_t now, float t, const Motion *m)
 }
 
 /* Friends (K2): up to four smaller copies of the sound you're playing, who sing along a moment
-   after each note. back = 1 draws the ones at the back (before the star of the show), 0 the ones in front. */
-static void friends_layer(uint32_t now, const Pose *base, int back)
+   after each note, standing in front of the stage. */
+static void friends_layer(uint32_t now, const Pose *base)
 {
     int count = knob_friends;
     if (count <= 0) return;
@@ -478,7 +484,6 @@ static void friends_layer(uint32_t now, const Pose *base, int back)
     static const float spot[4][3] = {{30, 208, .42f}, {210, 208, -.42f}, {80, 226, .32f}, {160, 226, -.32f}};
     float zero[NKEYS] = {0};
     for (int f = count; f >= 1; --f) {
-        if (back) continue;   /* all four stand in front of the stage */
         const float *at = spot[f - 1];
         float a = age_s(hit_at, now) - .05f * (float)f;
         float lift = hit_count ? bounce_lift(a) : 0, sq = hit_count ? bounce_squash(a) : 0;
@@ -506,7 +511,6 @@ static void friends_layer(uint32_t now, const Pose *base, int back)
 
 static void stage_animals(uint32_t now, float t)
 {
-    set_daylight(knob_night);
     sky(now, 0);
     ground(0);
     paper_still = 0;
@@ -514,7 +518,6 @@ static void stage_animals(uint32_t now, float t)
     Pose p = pose_now(now, t, &m);
     int animal = items[BANK_ANIMALS];
     float pa = age_s(party_at, now);
-    friends_layer(now, &p, 1);
     if (pa < 2.6f && !knob_friends) {
         for (unsigned j = 0; j < 2; ++j) {
             int who = (animal + 3 + (int)j * 5) % ANIMAL_COUNT;
@@ -526,7 +529,7 @@ static void stage_animals(uint32_t now, float t)
     }
     Xf body = xf(120 + m.dx + (animal == AN_ELEPHANT ? 6.0f : 0), 198.0f - m.lift, m.scale * (1.0f + m.sq) * m.flip, m.scale * (1.0f - m.sq), m.rot);
     draw_animal(&body, animal, &p);
-    friends_layer(now, &p, 0);
+    friends_layer(now, &p);
     if (wx_w[WX_RAIN] > .5f && !sleeping) {        /* rainy: the star of the show holds up an umbrella */
         static const uint8_t heights[ANIMAL_COUNT] = {110, 90, 95, 95, 100, 70, 80, 105, 90, 125, 70, 108, 120, 115, 105, 110};
         /* in the animal's own frame (feet at y = 0, facing left): the arm starts at the chest and ends in a paw */
@@ -536,7 +539,7 @@ static void stage_animals(uint32_t now, float t)
             sx = -34; sy = -36; hx = -46; hy = -62; arm = C_GREEN; paw = C_GREEN;
         } else if (animal == AN_OWL) {
             sx = 28; sy = -52; hx = 40; hy = -90; arm = birds[animal].wing; paw = birds[animal].wing;
-        } else if (animal == AN_DUCK || animal == AN_BIRD || animal == AN_CHICK || animal == AN_OWL || animal == AN_ROOSTER) {
+        } else if (animal == AN_DUCK || animal == AN_BIRD || animal == AN_CHICK || animal == AN_ROOSTER) {
             float h = (float)heights[animal];
             sx = -6; sy = -h * .42f; hx = 2; hy = -h * .72f; arm = birds[animal].wing; paw = birds[animal].wing;
         } else {
@@ -551,8 +554,8 @@ static void stage_animals(uint32_t now, float t)
         Xf u = xf_child(&body, cx, top, -.08f + sway * .01f);
         float canopy[2 * 13];
         for (unsigned i = 0; i <= 12u; ++i) {
-            canopy[2 * i] = -fm_sin_turns((float)i / 24.0f + .25f) * r;
-            canopy[2 * i + 1] = -fm_sin_turns((float)i / 24.0f) * r * .7f + r * .35f;
+            canopy[2 * i] = -fast_sin_turns((float)i / 24.0f + .25f) * r;
+            canopy[2 * i + 1] = -fast_sin_turns((float)i / 24.0f) * r * .7f + r * .35f;
         }
         stroke(&body, cx, top - r * .35f, hx, hy + 10.0f, 3.5f, C_DARK);      /* the shaft, down into the paw */
         stroke(&body, hx, hy + 10.0f, hx + 7.0f, hy + 16.0f, 3.5f, C_DARK);   /* and its little hook */
@@ -584,7 +587,7 @@ static void music_bubbles(uint32_t now)
         float a = age_s(bubbles[i].at, now);
         if (a > 1.6f) continue;
         unsigned k = bubbles[i].key;
-        float x = 40.0f + (float)(k % 8u) * 22.0f + fm_sin_turns(a * .8f + (float)k * .1f) * 7.0f, y = 80.0f - a * 50.0f;
+        float x = 40.0f + (float)(k % 8u) * 22.0f + fast_sin_turns(a * .8f + (float)k * .1f) * 7.0f, y = 80.0f - a * 50.0f;
         int c = bar_colors[k % 8u];
         Xf n = xf(x, y, 1, 1, -.4f);
         ellipse(&n, 0, 0, 6, 4.5f, c, 0);
@@ -594,7 +597,6 @@ static void music_bubbles(uint32_t now)
 
 static void stage_instruments(uint32_t now, float t)
 {
-    set_daylight(knob_night);
     sky(now, 0);
     ground(1);
     paper_still = 0;
@@ -611,10 +613,9 @@ static void stage_instruments(uint32_t now, float t)
     float s = m.scale * .95f;
     Pose fp = pose_now(now, t, &m);
     fp.googly = 0;
-    friends_layer(now, &fp, 1);
     Xf obj = xf(120, 138.0f - m.lift * .7f, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot);
     draw_instrument(&obj, items[BANK_INSTRUMENTS], bars, any, held, t);
-    friends_layer(now, &fp, 0);
+    friends_layer(now, &fp);
     Pose p = pose_now(now, t, &m);
     if (p.googly > 0) {                           /* silly: the instrument comes alive with stick-on googly eyes */
         Xf e = xf_child(&obj, 0, -6, 0);
@@ -625,7 +626,6 @@ static void stage_instruments(uint32_t now, float t)
 
 static void stage_vehicles(uint32_t now, float t)
 {
-    set_daylight(knob_night);
     sky(now, 0);
     Xf screen = xf(0, 0, 1, 1, 0);
     int idx = items[BANK_VEHICLES];
@@ -714,17 +714,15 @@ static void stage_vehicles(uint32_t now, float t)
         for (int i = 0; i < 5; ++i)
             stroke(&screen, 120.0f + 70.0f * s, y0 + (float)i * 7.0f * s, 250, y0 + (float)i * 7.0f * s + 10.0f, 7.0f * s, bow[i]);
     }
-    friends_layer(now, &p, 1);
     Xf body = xf(120 + m.dx - any * 10.0f, base - 50.0f * s - lift, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot * .5f);
     draw_vehicle(&body, idx, any, t, &p);
-    friends_layer(now, &p, 0);
+    friends_layer(now, &p);
     if (a < .9f && !sleeping && !item_card_up(now))
         offer_top(vehicle_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
 }
 
 static void stage_drums(uint32_t now, float t)
 {
-    set_daylight(knob_night);
     sky(now, 0);
     ground(2);
     paper_still = 0;
@@ -741,10 +739,9 @@ static void stage_drums(uint32_t now, float t)
     float s = m.scale * .92f + .08f;
     Pose fp = pose_now(now, t, &m);
     fp.googly = 0;
-    friends_layer(now, &fp, 1);
     Xf kit = xf(120, 132.0f - m.lift * .25f, s, s, m.rot * .5f);
     draw_kit(&kit, items[BANK_DRUMS], slots, keys27, t);
-    friends_layer(now, &fp, 0);
+    friends_layer(now, &fp);
     float a = age_s(hit_at, now);
     if (a < .6f && !sleeping && !item_card_up(now)) {
         int kit_i = items[BANK_DRUMS];
@@ -786,19 +783,26 @@ static void present_display(void)
 {
     for (int top = 0; top < SCREEN_H; top += STRIP_H) {
         int left = SCREEN_W, right = 0;
-        for (int row = top; row < top + STRIP_H; ++row) {
-            const uint16_t *line = &cv_px[row * SCREEN_W];
-            const uint16_t *previous = &previous_image[row * SCREEN_W];
-            for (int x = 0; x < left; ++x)
-                if (!have_previous || line[x] != previous[x]) {
-                    left = x;
-                    break;
-                }
-            for (int x = SCREEN_W - 1; x >= right; --x)
-                if (!have_previous || line[x] != previous[x]) {
-                    right = x + 1;
-                    break;
-                }
+        if (!have_previous) {
+            left = 0;
+            right = SCREEN_W;
+        } else {
+            for (int row = top; row < top + STRIP_H; ++row) {
+                const uint32_t *line32 = (const uint32_t *)&cv_px[row * SCREEN_W];
+                const uint32_t *prev32 = (const uint32_t *)&previous_image[row * SCREEN_W];
+                int lim_l = left >> 1;
+                for (int w = 0; w < lim_l; ++w)
+                    if (line32[w] != prev32[w]) {
+                        left = w << 1;
+                        break;
+                    }
+                int lim_r = right >> 1;
+                for (int w = (SCREEN_W >> 1) - 1; w >= lim_r; --w)
+                    if (line32[w] != prev32[w]) {
+                        right = (w + 1) << 1;
+                        break;
+                    }
+            }
         }
         if (left >= right)
             continue;

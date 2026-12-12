@@ -13,3 +13,11 @@ author = "Brian Greenbaum"
 words = "words.tsv"
 
 backlight = true
+headphones = true
+o2 = ["sound.c"]
+cpu2 = true
+cpu2_fallback = true
+audio_aside = true
+font_trim = true
+font_pack = true
+boot_pack = true

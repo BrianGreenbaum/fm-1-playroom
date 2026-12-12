@@ -5,9 +5,7 @@
    Every other button is a toy sound. Nothing is ever saved. */
 #include <stddef.h>
 #include "fastmath.h"
-
-#include "songs.c"
-#include "sound.c"
+#include "sound.h"
 
 enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_COUNT };
 static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES"};
@@ -80,6 +78,7 @@ void app_init(void)
     memset(fx_at, 0, sizeof fx_at);
     party_at = wake_at = nap_at = 0;
     sound_reset();
+    plat_cpu2_set(1);
 }
 
 void app_say(const char *a, const char *b)
@@ -173,8 +172,8 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
                 third = (scale[(i + 2) % 7] - pc + 12) % 12;
                 fifth = (scale[(i + 4) % 7] - pc + 12) % 12;
             }
-        sound_note_on(CHORD_OWNER + (int)key, kind, idx, note + 12 * octave + third, v * .7f, 0);
-        sound_note_on(CHORD_OWNER + 30 + (int)key, kind, idx, note + 12 * octave + fifth, v * .7f, 0);
+        sound_note_on(CHORD_OWNER + (int)key, kind, idx, note + 12 * octave + third, v * .7f * friends_norm(), 0);
+        sound_note_on(CHORD_OWNER + 30 + (int)key, kind, idx, note + 12 * octave + fifth, v * .7f * friends_norm(), 0);
     }
     int playing = song_playing;
     plat_unlock(lock);
@@ -497,6 +496,34 @@ static void panel_input(void)
         frame_pending = 1;
     }
 
+    /* Headphone stereo & expressive key pressure (aftertouch). */
+    int hp = plat_headphones();
+    sound_set_headphones(hp == 1);
+    uint8_t max_press = 0;
+    if (keys) {
+        uint32_t plock = plat_lock();
+        for (unsigned i = 0; i < NKEYS; ++i) {
+            if (!(keys & (1u << i)))
+                continue;
+            uint8_t pr = touch_down(i) ? touch_pressure(i) : 0;
+            if (pr > max_press)
+                max_press = pr;
+            float pf = (float)pr * (1.0f / 127.0f);
+            sound_set_pressure((int)i, pf);
+            if (chord_mode) {
+                sound_set_pressure(CHORD_OWNER + (int)i, pf);
+                sound_set_pressure(CHORD_OWNER + 30 + (int)i, pf);
+            }
+            for (int f = 1; f <= (int)knob_friends && f <= 4; ++f)
+                sound_set_pressure(FRIEND_OWNER + 32 * f + (int)i, pf);
+        }
+        plat_unlock(plock);
+    }
+    if (max_press != active_pressure) {
+        active_pressure = max_press;
+        frame_pending = 1;
+    }
+
     update_lights(now, buttons, keys);
     panel_buttons = buttons;
     panel_keys = keys;
@@ -544,32 +571,14 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "silly")) *got = knob_silly;
     else if (!strcmp(what, "night")) *got = knob_night;
     else if (!strcmp(what, "echo")) *got = knob_echo;
-    else if (!strcmp(what, "toys")) *got = (toys[0].kind != 0) + (toys[1].kind != 0);
-    else if (!strcmp(what, "voices")) {
-        *got = 0;
-        for (unsigned i = 0; i < VOICE_COUNT; ++i)
-            *got += voices[i].on;
-    } else if (!strcmp(what, "notes")) *got = (int)note_serial;
-    else if (!strcmp(what, "peak")) { *got = (int)(peak_seen * 100.0f); peak_seen = 0; }
+    else if (!strcmp(what, "toys")) *got = sound_active_toys();
+    else if (!strcmp(what, "voices")) *got = sound_active_voices();
+    else if (!strcmp(what, "notes")) *got = (int)note_serial;
     else if (!strcmp(what, "saying")) *got = say_clip;
     else if (!strcmp(what, "show_load")) *got = show_load;
     else if (!strcmp(what, "say_soft")) *got = say_soft;
-    else if (!strncmp(what, "cost", 4)) {   /* ns per voice per sample: cost0 animal, cost1 instrument, cost2 drum, cost3 vehicle */
-        unsigned k = (unsigned)(what[4] - '0') & 3u;
-        *got = cost_frames[k] ? (int)(cost_ticks[k] * 1000u / 24u / cost_frames[k]) : 0;
-        cost_ticks[k] = cost_frames[k] = 0;
-    }
-    else if (!strcmp(what, "render_ns")) { *got = (int)render_ns_max; render_ns_max = 0; }
-    else if (!strcmp(what, "clean")) { *got = peak_seen < .7f && inner_clips == 0; peak_seen = 0; inner_clips = 0; }
-    else if (!strcmp(what, "mix_min")) { *got = (int)(mix_min * 100.0f); mix_min = 1.0f; }
-    else if (!strcmp(what, "pk_toy")) { *got = (int)(peak_toy * 100.0f); peak_toy = 0; }
-    else if (!strcmp(what, "pk_echo")) { *got = (int)(peak_echo * 100.0f); peak_echo = 0; }
-    else if (!strcmp(what, "pk_room")) { *got = (int)(peak_room * 100.0f); peak_room = 0; }
-    else if (!strcmp(what, "pk_mix")) { *got = (int)(peak_mix * 100.0f); peak_mix = 0; }
-    else if (!strcmp(what, "pk_pre")) { *got = (int)(peak_pre * 100.0f); peak_pre = 0; }
-    else if (!strcmp(what, "lim_min")) { *got = (int)(lim_min * 100.0f); lim_min = 1.0f; }
-    else if (!strcmp(what, "inner_clips")) { *got = (int)inner_clips; inner_clips = 0; }
-    else return 0;
+    else if (!strcmp(what, "pressure")) *got = active_pressure;
+    else return sound_expect(what, got);
     return 1;
 }
 #endif

@@ -59,13 +59,16 @@ static float jitter(uint32_t seed)
     return (float)(seed & 0xFFFFu) * (1.0f / 65536.0f) - .5f;
 }
 
+static uint8_t sky_time = 255;
+
 static void paper_palette(void)
 {
     for (unsigned i = 0; i < C_COUNT; ++i)
         ink_swapped[i] = swap16(paper_rgb[i]);
+    sky_time = 255;
 }
 
-/* Knob 3 is the weather. Each zone gives the sky, the grass (snow, in winter) and the shadow colour;
+/* Knob 1 is the weather. Each zone gives the sky, the grass (snow, in winter) and the shadow colour;
    between zone centres the colours blend, as the weights do. */
 static const uint8_t weather_rgb[WX_COUNT][9] = {
     /* sky rgb, grass rgb, shadow rgb */
@@ -75,7 +78,6 @@ static const uint8_t weather_rgb[WX_COUNT][9] = {
     {240, 146, 102,  112, 146,  98,  164,  90,  70},   /* sunset */
     { 59,  53,  97,   78, 107,  90,   38,  32,  70},   /* night */
 };
-static uint8_t sky_time = 10;
 static float wx_w[WX_COUNT] = {1};
 static uint16_t day_bg, day_gr, day_sh;
 
@@ -83,6 +85,8 @@ static void set_daylight(int knob)
 {
     if (knob < 0) knob = 0;
     if (knob > 100) knob = 100;
+    if (sky_time == (uint8_t)knob)
+        return;
     sky_time = (uint8_t)knob;
     weather_weights(knob, wx_w);
     float c[9] = {0};
@@ -105,10 +109,24 @@ static uint16_t ink(int color)
 
 static void fill_polygon(const float *xs, const float *ys, unsigned n, uint16_t swapped)
 {
+    /* Precompute non-horizontal edge spans and inverse slopes once (eliminates per-scanline float division). */
+    float e_ylo[MAX_POINTS], e_yhi[MAX_POINTS], e_x[MAX_POINTS], e_dx[MAX_POINTS];
+    unsigned ne = 0;
     float top = ys[0], bottom = ys[0];
-    for (unsigned i = 1; i < n; ++i) {
-        if (ys[i] < top) top = ys[i];
-        if (ys[i] > bottom) bottom = ys[i];
+    for (unsigned i = 0, j = n - 1u; i < n; j = i++) {
+        float ya = ys[j], yb = ys[i];
+        if (yb < top) top = yb;
+        if (yb > bottom) bottom = yb;
+        if (ya == yb)
+            continue;
+        if (ya < yb) {
+            e_ylo[ne] = ya; e_yhi[ne] = yb;
+            e_x[ne] = xs[j]; e_dx[ne] = (xs[i] - xs[j]) / (yb - ya);
+        } else {
+            e_ylo[ne] = yb; e_yhi[ne] = ya;
+            e_x[ne] = xs[i]; e_dx[ne] = (xs[j] - xs[i]) / (ya - yb);
+        }
+        ++ne;
     }
     int y0 = (int)(top + .5f), y1 = (int)(bottom + .5f);
     if (y0 < 0) y0 = 0;
@@ -116,10 +134,9 @@ static void fill_polygon(const float *xs, const float *ys, unsigned n, uint16_t 
     for (int y = y0; y <= y1; ++y) {
         float sy = (float)y + .5f, cross[MAX_POINTS];
         unsigned count = 0;
-        for (unsigned i = 0, j = n - 1u; i < n; j = i++) {
-            float ya = ys[j], yb = ys[i];
-            if ((ya <= sy && yb > sy) || (yb <= sy && ya > sy)) {
-                float x = xs[j] + (sy - ya) * (xs[i] - xs[j]) / (yb - ya);
+        for (unsigned e = 0; e < ne; ++e) {
+            if (e_ylo[e] <= sy && e_yhi[e] > sy) {
+                float x = e_x[e] + (sy - e_ylo[e]) * e_dx[e];
                 unsigned k = count++;
                 while (k > 0 && cross[k - 1u] > x) {
                     cross[k] = cross[k - 1u];
@@ -167,10 +184,11 @@ static void ellipse(const Xf *t, float cx, float cy, float rx, float ry, int col
     float pts[2 * 28];
     float size = (fm_fabsf(rx * t->sx) + fm_fabsf(ry * t->sy)) * .5f;
     unsigned n = (unsigned)fm_clampf(size / 2.2f + 6.0f, 8.0f, 28.0f);
+    float inv_n = 1.0f / (float)n;
     for (unsigned i = 0; i < n; ++i) {
-        float a = (float)i / (float)n;
-        pts[2 * i] = cx + fm_sin_turns(a + .25f) * rx;
-        pts[2 * i + 1] = cy + fm_sin_turns(a) * ry;
+        float a = (float)i * inv_n;
+        pts[2 * i] = cx + fast_sin_turns(a + .25f) * rx;
+        pts[2 * i + 1] = cy + fast_sin_turns(a) * ry;
     }
     cut(t, pts, n, color, shadow);
 }
@@ -189,8 +207,8 @@ static void rounded(const Xf *t, float x, float y, float w, float h, float r, in
     for (unsigned c = 0; c < 4; ++c)
         for (unsigned j = 0; j < 4; ++j) {
             float a = corners[c][2] + (float)j * (1.0f / 12.0f);
-            pts[2 * n] = corners[c][0] + fm_sin_turns(a + .25f) * k;
-            pts[2 * n + 1] = corners[c][1] + fm_sin_turns(a) * k;
+            pts[2 * n] = corners[c][0] + fast_sin_turns(a + .25f) * k;
+            pts[2 * n + 1] = corners[c][1] + fast_sin_turns(a) * k;
             ++n;
         }
     cut(t, pts, n, color, shadow);
@@ -217,10 +235,11 @@ static void star_shape(const Xf *t, float cx, float cy, float r1, float r2, unsi
 {
     float pts[2 * 20];
     if (points > 10u) points = 10u;
+    float inv_2p = 1.0f / (float)(points * 2u);
     for (unsigned i = 0; i < points * 2u; ++i) {
-        float r = (i & 1u) ? r2 : r1, a = turn - .25f + (float)i / (float)(points * 2u);
-        pts[2 * i] = cx + fm_sin_turns(a + .25f) * r;
-        pts[2 * i + 1] = cy + fm_sin_turns(a) * r;
+        float r = (i & 1u) ? r2 : r1, a = turn - .25f + (float)i * inv_2p;
+        pts[2 * i] = cx + fast_sin_turns(a + .25f) * r;
+        pts[2 * i + 1] = cy + fast_sin_turns(a) * r;
     }
     cut(t, pts, points * 2u, color, shadow);
 }
