@@ -20,6 +20,7 @@ static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COU
 #define PARTY_MS 2600u
 
 static uint8_t bank, items[BANK_COUNT], song;
+static int show_load;            /* the engine's load on screen (both OCT buttons held) */
 static unsigned teach_pos;
 static int teach_on;                    /* REC: play along with the song SELECT shows */
 static int octave, chord_mode;          /* chord_mode: ARP makes every key play a chord */                     /* OCT- and OCT+: -2 .. +2 octaves for the panel keys */
@@ -335,11 +336,31 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
     }
 }
 
+/* a grown-up's check on the sound engine: hold both OCT buttons for two seconds to show (or hide) its load */
+static uint32_t both_oct_at;
+
+static void load_check(uint32_t buttons, uint32_t now)
+{
+    uint32_t both = (1u << B_OCTDN) | (1u << B_OCTUP);
+    if ((buttons & both) != both) {
+        both_oct_at = 0;
+        return;
+    }
+    if (!both_oct_at) {
+        both_oct_at = now ? now : 1u;
+    } else if (now - both_oct_at > 2000u && both_oct_at != 1u) {
+        show_load = !show_load;
+        both_oct_at = 1u;             /* once per hold */
+        frame_pending = 1;
+    }
+}
+
 static void panel_input(void)
 {
     touch_poll();
     uint32_t now = plat_ms();
     uint32_t buttons = plat_buttons();
+    load_check(buttons, now);
     uint32_t pressed = buttons & ~panel_buttons;
     uint32_t keys = touch_keys();
     uint32_t changed = keys ^ panel_keys;
@@ -531,6 +552,7 @@ int app_expect(const char *what, int *got)
     } else if (!strcmp(what, "notes")) *got = (int)note_serial;
     else if (!strcmp(what, "peak")) { *got = (int)(peak_seen * 100.0f); peak_seen = 0; }
     else if (!strcmp(what, "saying")) *got = say_clip;
+    else if (!strcmp(what, "show_load")) *got = show_load;
     else if (!strcmp(what, "say_soft")) *got = say_soft;
     else if (!strncmp(what, "cost", 4)) {   /* ns per voice per sample: cost0 animal, cost1 instrument, cost2 drum, cost3 vehicle */
         unsigned k = (unsigned)(what[4] - '0') & 3u;

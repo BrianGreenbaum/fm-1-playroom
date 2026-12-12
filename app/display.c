@@ -833,6 +833,23 @@ static void display_reset(void)
     memset(bubbles, 0, sizeof bubbles);
 }
 
+static unsigned put_text(char *b, unsigned n, const char *s)
+{
+    while (*s && n < 38u)
+        b[n++] = *s++;
+    return n;
+}
+
+static unsigned put_num(char *b, unsigned n, uint32_t v)
+{
+    char d[10];
+    unsigned k = 0;
+    do d[k++] = (char)('0' + v % 10u); while ((v /= 10u) && k < 10u);
+    while (k && n < 38u)
+        b[n++] = d[--k];
+    return n;
+}
+
 static void display_frame(void)
 {
     uint32_t now = plat_ms();
@@ -856,5 +873,26 @@ static void display_frame(void)
     }
     effects(now, t);
     cards(now);
+    if (show_load) {                  /* the engine's load now and its peak in the last two seconds, and dropouts */
+        static uint32_t peak_at;
+        static unsigned shown_peak;
+        if (now - peak_at > 2000u) {
+            shown_peak = cpu_peak;
+            cpu_peak = cpu_load;
+            peak_at = now;
+        }
+        char line[40];
+        unsigned n = 0;
+        n = put_text(line, n, "LOAD ");
+        n = put_num(line, n, cpu_load);
+        n = put_text(line, n, "% PEAK ");
+        n = put_num(line, n, shown_peak);
+        n = put_text(line, n, "% DROPS ");
+        n = put_num(line, n, plat_xruns());
+        line[n] = 0;
+        Xf screen = xf(0, 0, 1, 1, 0);
+        rounded(&screen, 6, 206, 228, 26, 8, C_DARK, 0);
+        text_center(120, 212, &FONT_S, line, C_LIGHT);
+    }
     present_display();
 }

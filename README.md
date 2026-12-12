@@ -17,7 +17,7 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 | Animals | Cow, duck, cat, dog, sheep, frog, bird, lion, pig, horse, chick, owl, elephant, donkey, goat and rooster. One animal sings at a time, and each new key cuts the last call short so runs sound like a tune. Calls with a clear pitch are tuned so each key plays its real note. The pig uses a second call on the black keys. |
 | Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet, music box, saxophone, bass, electric guitar and clarinet. The sax is breathy and honky with a wide vibrato, the trumpet bright and buzzy, the clarinet hollow and woody. The piano has two detuned strings and a felt hammer, the violin two bowed strings, the trumpet and flute a late vibrato, and everything plays in a small room reverb. |
 | Drums | Only the lit keys play drums: C, D, E, F and G, twice an octave apart, one drum each. Kits: toy drums (bass, snare, deep boom tom, bright pop tom, cymbal), bongos, pots and pans, body band, rock drums (kick, snare, hi-hat, tom, crash), marching band (bass drum, snare, rim click, cymbal, triangle), steel drum, and Latin drums (deep tumba, high conga slap, cowbell, shaker, tambourine). |
-| Vehicles | Car (beep beep horn), train (steam whistle), fire truck (siren), plane (fly-by), boat (foghorn), bike (bell), tractor (putt-putt engine that thumps faster on higher keys) and rocket (blast off). Every key plays the sound at its own pitch, so songs work on vehicles too. |
+| Vehicles | Car (beep beep horn), train (steam whistle), fire truck (siren), plane (fly-by), boat (foghorn), bike (bell), tractor (putt-putt engine that thumps faster on higher keys), rocket (blast off) and police car (a two-tone woo-woo siren, with its light bar flashing). Every key plays the sound at its own pitch, so songs work on vehicles too. |
 
 ## Songs: PLAY and play along
 
@@ -37,7 +37,7 @@ or a note is playing it says the name softly on top, and the music dips a little
 
 The takes are in `sounds/voice/` (one recording per bank, with each name's start and end in `items.json`).
 `python3 tools/make_voice.py app/voice_gen.h [preview_dir]` cuts them into 4-bit IMA ADPCM clips at 8 kHz
-(56 names, about 207 KB of flash). The app image is about 571 KB of the 581 KB slot, so flash is nearly full.
+(57 names, about 212 KB of flash). The app image is about 578 KB of the 581 KB slot, so flash is full: the next addition needs `app_end` in fm1.toml (fm1-base README, "A bigger app slot"; the store at 0xCC000 must stay above it).
 
 ## Knobs and buttons
 
@@ -57,6 +57,12 @@ The takes are in `sounds/voice/` (one recording per bank, with each name's start
 | PLAY | Sing the selected song in the current sound. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
 
 Mashing six keys at once starts a party. After a minute without input, the character takes a quiet nap, with Zz on the screen. After two more minutes asleep it goes into a deep nap: the backlight drops to its lowest level (the FM-1 cannot turn the screen fully off), every light goes dark and the screen stops redrawing. Any key wakes it with a peekaboo. Volume is capped at about 70 percent of the FM-1's maximum.
+
+## Engine load check
+
+Hold both OCT buttons for two seconds to show (or hide) a strip along the bottom: the sound engine's load now, its
+peak over the last two seconds, and the dropouts since power-on (`plat_cpu_pct`, `plat_xruns`). If the peak nears
+100% or dropouts climb while something sounds hissy or crackly, the engine is running late.
 
 ## Sound levels
 

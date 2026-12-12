@@ -90,6 +90,11 @@ tapkey 9 100
 wait 250
 shot veh_7.png
 turn ALGO 1
+wait 1500
+tapkey 9 100
+wait 250
+shot veh_8.png
+turn ALGO 1
 expect item 0
 turn PRESET 1
 expect bank 0
@@ -314,14 +319,14 @@ wait 1500
 expect saying -1
 turn SELECT 1
 expect song 2
-expect saying 46
+expect saying 47
 expect say_soft 0
 wait 2500
 tap PLAY
 wait 1500
 turn SELECT 1
 expect song 3
-expect saying 47
+expect saying 48
 expect say_soft 1
 wait 2500
 expect clean 1
