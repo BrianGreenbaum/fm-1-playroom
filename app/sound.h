@@ -12,8 +12,9 @@
 /* Drum kits play on two groups of five white keys, C D E F G in each octave: the lit keys. */
 #define DRUM_KEYS (0x5A80000u | 0x5A80u)   /* bits 7 9 11 12 14 and 19 21 23 24 26 */
 
-enum { SRC_ANIMAL, SRC_INST, SRC_DRUM, SRC_VEHICLE };
+enum { SRC_ANIMAL, SRC_INST, SRC_DRUM, SRC_VEHICLE, SRC_SEA, SRC_KINDS };
 enum { VEH_CAR, VEH_TRAIN, VEH_FIRE, VEH_PLANE, VEH_BOAT, VEH_BIKE, VEH_TRACTOR, VEH_ROCKET, VEH_POLICE, VEH_COUNT };
+enum { SEA_WHALE, SEA_DOLPHIN, SEA_FISH, SEA_CRAB, SEA_JELLYFISH, SEA_SUBMARINE, SEA_COUNT };
 enum { INST_PIANO, INST_GUITAR, INST_BANJO, INST_VIOLIN, INST_XYLO, INST_FLUTE, INST_TRUMPET, INST_MUSICBOX,
        INST_SAX, INST_BASS, INST_EGUITAR, INST_CLARINET, INST_COUNT };
 enum { KIT_TOY, KIT_BONGO, KIT_POTS, KIT_BODY, KIT_ROCK, KIT_MARCH, KIT_STEEL, KIT_LATIN, KIT_COUNT };
@@ -29,6 +30,7 @@ enum { WX_SUN, WX_RAIN, WX_SNOW, WX_SUNSET, WX_NIGHT, WX_COUNT };
 #define VOICE_DRUMS 28
 #define VOICE_VEHICLES 36
 #define VOICE_SONGS 45
+#define VOICE_SEA 57         /* after the songs; silent until sounds/voice/sea.mp3 is added */
 
 typedef struct {
     const char *name;
