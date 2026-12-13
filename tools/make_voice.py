@@ -15,7 +15,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "sounds" / "voice"
-BANKS = ["animals", "instruments", "drums", "vehicles", "songs"]
+BANKS = ["animals", "instruments", "drums", "vehicles", "songs", "sea"]   # new banks go last: the older offsets never move
 RATE = 8000
 STEPS = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
          107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
@@ -97,6 +97,9 @@ def main(dst=ROOT / "app" / "voice_gen.h", preview=None):
     for bank in BANKS:
         first[bank] = len(clips)
         row = items[bank]
+        if not (SRC / f"{bank}.mp3").exists() and all(len(r) < 4 for r in row):
+            print(f"skipping {bank}: sounds/voice/{bank}.mp3 is not there yet, so its names stay silent")
+            continue
         takes = {}
         for k, (name, s, e, *src) in enumerate(row):
             src = src[0] if src else bank       # a later take can add names to a bank

@@ -18,6 +18,7 @@ Turn **PRESETS** to change bank and **ALGORITHM** to pick what plays in it. Ever
 | Instruments | Piano, guitar, banjo, violin, xylophone, flute, trumpet, music box, saxophone, bass, electric guitar and clarinet. The sax is breathy and honky with a wide vibrato, the trumpet bright and buzzy, the clarinet hollow and woody. The piano has two detuned strings and a felt hammer, the violin two bowed strings, the trumpet and flute a late vibrato, and everything plays in a small room reverb. |
 | Drums | Only the lit keys play drums: C, D, E, F and G, twice an octave apart, one drum each. Kits: toy drums (bass, snare, deep boom tom, bright pop tom, cymbal), bongos, pots and pans, body band, rock drums (kick, snare, hi-hat, tom, crash), marching band (bass drum, snare, rim click, cymbal, triangle), steel drum, and Latin drums (deep tumba, high conga slap, cowbell, shaker, tambourine). |
 | Vehicles | Car (beep beep horn), train (steam whistle), fire truck (siren), plane (fly-by), boat (foghorn), bike (bell), tractor (putt-putt engine that thumps faster on higher keys), rocket (blast off) and police car (a two-tone woo-woo siren, with its light bar flashing). Every key plays the sound at its own pitch, so songs work on vehicles too. |
+| Under the sea | Whale (a low, swaying song with a spout), dolphin (quick whistles that sweep up), fish (bubbly blips), crab (snip snap claws), jellyfish (a soft, wobbly glow) and submarine (a sonar ping and its echo). They swim under the waves over sand and swaying seaweed, with bubbles rising. Every key plays at its own pitch, so songs work here too. |
 
 ## Songs: PLAY and play along
 
@@ -38,6 +39,9 @@ or a note is playing it says the name softly on top, and the music dips a little
 The takes are in `sounds/voice/` (one recording per bank, with each name's start and end in `items.json`).
 `python3 tools/make_voice.py app/voice_gen.h [preview_dir]` cuts them into 4-bit IMA ADPCM clips at 8 kHz
 (57 names, about 212 KB of flash). With trimmed/packed fonts and `boot_pack`, the app image is about 538 KB of the 581 KB slot (~43 KB free).
+New banks go last in `make_voice.py`, after the songs, so older offsets never move. A bank whose take isn't in `sounds/voice/`
+yet is skipped and its names stay silent: Under the sea needs `sounds/voice/sea.mp3` (whale, dolphin, fish, crab,
+jellyfish, submarine, timed in `items.json`).
 
 ## Knobs and buttons
 
@@ -45,7 +49,7 @@ The takes are in `sounds/voice/` (one recording per bank, with each name's start
 | --- | --- |
 | K1 | Weather: one click per weather, sunny, rainy, snowy, sunset and night. Sunny is bright and the characters hop happily. Rainy brings grey clouds, rain, puddles, an umbrella held up in the animal's paw and a soft rain patter. Snowy turns the ground white with falling flakes; characters shiver and the sound goes soft and muffled. Sunset is warm and orange. Night has the moon and stars, sleepy eyes, a little echo and crickets. Weather sounds play only for a few seconds after you play. |
 | K2 | Friends: one click per friend, up to four. Each friend is a smaller copy of the sound you're playing (another cow, another piano) who sings every note with you, tuned a hair sharp or flat and a moment late, so together they sound like a little choir. Drums' friends make a soft flam. Everyone plays a little softer as friends join, and a gentle lookahead limiter keeps big stacks from distorting. Turn it back to send them home. |
-| K3 | Silly. A little: notes swoop into place, voices wobble and things sway. Past a quarter: googly eyes (instruments too), a burst on every note (confetti for animals, hearts for instruments, stars for drums, a rainbow trail for vehicles) and a tremolo. Past 40: a wah-wah sweep. Past halfway: fuzz, and each bank's own trick (animals turn like paper dolls, instruments go to jelly, drums jump off the floor, vehicles pop wheelies). Past 60: a crunchy robot voice; past 80: an alien ring-modulator. |
+| K3 | Silly. A little: notes swoop into place, voices wobble and things sway. Past a quarter: googly eyes (instruments too), a burst on every note (confetti for animals, hearts for instruments, stars for drums, a rainbow trail for vehicles, bubbles under the sea) and a tremolo. Past 40: a wah-wah sweep. Past halfway: fuzz, and each bank's own trick (animals turn like paper dolls, instruments go to jelly, drums jump off the floor, vehicles pop wheelies, sea friends do a somersault). Past 60: a crunchy robot voice; past 80: an alien ring-modulator. |
 | K4 | Echo. Repeats each note, and the art bounces again. |
 | FX, SEL, ENV, LFO, EDIT | Boing, pop, whoosh, siren and honk. |
 | GLO | Party. |

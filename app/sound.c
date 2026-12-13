@@ -358,9 +358,11 @@ static const float trim_animal[ANIMAL_COUNT] = {0.70f, 0.70f, 0.68f, 0.68f, 0.68
 static const float trim_inst[INST_COUNT] = {0.94f, 1.30f, 0.23f, 1.15f, 0.71f, 0.97f, 1.30f, 0.83f, 0.83f, 0.83f, 1.30f, 1.30f};
 static const float trim_kit[KIT_COUNT] = {0.78f, 0.82f, 1.17f, 0.87f, 0.66f, 0.72f, 0.91f, 0.70f};
 static const float trim_vehicle[VEH_COUNT] = {0.86f, 0.70f, 1.30f, 0.70f, 0.59f, 0.97f, 0.68f, 0.86f, 2.40f};
+static const float trim_sea[SEA_COUNT] = {0.88f, 1.50f, 1.30f, 0.65f, 1.43f, 1.50f};
 static float level_trim(int kind, int idx)
 {
-    return kind == SRC_ANIMAL ? trim_animal[idx] : kind == SRC_INST ? trim_inst[idx] : kind == SRC_DRUM ? trim_kit[idx] : trim_vehicle[idx];
+    return kind == SRC_ANIMAL ? trim_animal[idx] : kind == SRC_INST ? trim_inst[idx] : kind == SRC_DRUM ? trim_kit[idx] :
+           kind == SRC_SEA ? trim_sea[idx] : trim_vehicle[idx];
 }
 
 void sound_note_on(int owner, int kind, int idx, int note, float velocity, int choke)
@@ -495,6 +497,35 @@ void sound_note_on(int owner, int kind, int idx, int note, float velocity, int c
         default:   /* VEH_ROCKET */
             v->env[0] = 1.0f; v->mul[0] = fm_exp2f(2.4f * INV_RATE);       /* pitch climb multiplier */
             v->env[1] = 1.0f; v->mul[1] = fm_expf(-6.0f * INV_RATE);       /* tail fade after 1.2 s */
+            break;
+        }
+    } else if (kind == SRC_SEA) {
+        switch (idx) {
+        case SEA_WHALE:
+            v->env[0] = 1.0f; v->mul[0] = fm_expf(-5.0f * INV_RATE);       /* the scoop up into the note */
+            v->rel_mul = release_step(.6f);
+            break;
+        case SEA_DOLPHIN:
+            v->rel_mul = release_step(.08f);
+            break;
+        case SEA_FISH:
+            v->env[0] = 0.0f; v->mul[0] = fm_expf(-28.0f * INV_RATE);      /* each bubble's blip */
+            v->aux = 0.0f;                                                 /* time to the next bubble */
+            v->env[1] = 1.0f;                                              /* this bubble's pitch */
+            v->env[2] = 0.0f;                                              /* time since this bubble */
+            v->rel_mul = release_step(.12f);
+            break;
+        case SEA_CRAB:
+            v->env[0] = 1.0f; v->mul[0] = fm_expf(-90.0f * INV_RATE);      /* the click */
+            v->env[1] = 1.0f; v->mul[1] = fm_expf(-35.0f * INV_RATE);      /* the shell's knock */
+            v->env[2] = 0.0f;                                              /* 0 = second snip not yet */
+            break;
+        case SEA_JELLYFISH:
+            v->rel_mul = release_step(.5f);
+            break;
+        default:   /* SEA_SUBMARINE */
+            v->env[0] = 1.0f; v->mul[0] = fm_expf(-3.2f * INV_RATE);       /* the ping */
+            v->env[1] = 0.0f; v->mul[1] = v->mul[0];                       /* the echo, from 0.45 s */
             break;
         }
     } else {
@@ -1317,6 +1348,152 @@ C1_CODE static void render_voice(Voice *v, unsigned index, unsigned frames, floa
             break;
         }
         }
+    } else if (v->kind == SRC_SEA) {
+        float dt0 = v->freq * INV_RATE * vib * (1.0f + .06f * press);
+        if (press > 0.0f) vel *= 1.0f + .22f * press;
+        switch (v->idx) {
+        case SEA_WHALE: {          /* a low, slow song that scoops up into the note and sways */
+            float p0 = v->ph[0], p1 = v->ph[1], lp = v->lp, lp2 = v->lp2;
+            float es = v->env[0], ms = v->mul[0];
+            float d0 = dt0 * .5f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 15u) == 0u) {
+                    float sway = fast_sin_turns_i(t * .7f) * .025f;
+                    d0 = dt0 * .5f * fast_exp2_small(-.18f * es + sway);
+                }
+                float s = sine_step_fast(&p0, d0);
+                float s3 = s * (3.0f - 4.0f * s * s);
+                float h = sine_step_fast(&p1, d0 * 2.0f);
+                lp += .25f * (s + .35f * h + .12f * s3 - lp);
+                lp2 += .03f * (vrand(&rng) - lp2);
+                float a = t < .18f ? t * (1.0f / .18f) : 1.0f;
+                es *= ms;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, (lp * .62f + lp2 * .5f) * a);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->lp = lp; v->lp2 = lp2; v->env[0] = es;
+            break;
+        }
+        case SEA_DOLPHIN: {        /* quick high whistles that sweep up, over and over */
+            float p0 = v->ph[0], d = dt0 * 2.0f, a = 0.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 7u) == 0u) {
+                    float u = t * (1.0f / .15f);
+                    u -= (float)(int32_t)u;
+                    float w = u * (1.0f / .65f);                           /* 0..1 over the whistle, then a rest */
+                    if (w < 1.0f) {
+                        d = dt0 * 2.0f * fast_exp2_small(-.2f + .85f * w);
+                        a = fast_sin_turns_i(w * .5f);
+                    } else {
+                        a = 0.0f;
+                    }
+                }
+                float s = sine_step_fast(&p0, d);
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * a * .5f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0;
+            break;
+        }
+        case SEA_FISH: {           /* bubbles: little blips that rise in pitch, at a bubbly pace */
+            float p0 = v->ph[0], e0 = v->env[0], m0 = v->mul[0];
+            float next = v->aux, bend = v->env[1], since = v->env[2];
+            float d = dt0;
+            for (unsigned n = 0; n < frames; ++n) {
+                next -= INV_RATE;
+                if (next <= 0.0f && gate) {
+                    next = .09f + .09f * (vrand(&rng) * .5f + .5f);
+                    bend = 1.0f + .12f * vrand(&rng);
+                    since = 0.0f;
+                    e0 = 1.0f;
+                }
+                if ((n & 7u) == 0u) {
+                    float u = c1_minf(since * (1.0f / .07f), 1.0f);
+                    d = dt0 * bend * fast_exp2_small(u * .7f - .1f);
+                }
+                float s = sine_step_fast(&p0, d);
+                float out = s * e0 * (since < .002f ? since * 500.0f : 1.0f) * .6f;
+                e0 *= m0;
+                since += INV_RATE;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, out);
+                t += INV_RATE;
+                if (rel < .0005f || (!gate && e0 < .001f)) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->env[0] = e0; v->aux = next; v->env[1] = bend; v->env[2] = since;
+            break;
+        }
+        case SEA_CRAB: {           /* snip snap: two clicky claw knocks */
+            float p0 = v->ph[0], bp = v->bp, lp = v->lp;
+            float e0 = v->env[0], e1 = v->env[1], m0 = v->mul[0], m1 = v->mul[1], second = v->env[2];
+            float d = dt0 * 2.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if (second == 0.0f && t >= .16f) {
+                    second = 1.0f;
+                    e0 = 1.0f;
+                    e1 = 1.0f;
+                }
+                float nz = vrand(&rng);
+                lp += .5f * (nz - lp);
+                bp = nz - lp;                                              /* a bright, hissy click */
+                float tone = sine_step_fast(&p0, d);
+                float out = bp * e0 * .9f + tone * e1 * .55f;
+                e0 *= m0;
+                e1 *= m1;
+                if (cut) rel *= .9945f;
+                EMIT(n, out);
+                t += INV_RATE;
+                if (t > .45f || rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->bp = bp; v->lp = lp; v->env[0] = e0; v->env[1] = e1; v->env[2] = second;
+            break;
+        }
+        case SEA_JELLYFISH: {      /* a soft, wobbly glow of a sound */
+            float p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2];
+            float d = dt0, trem = 1.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 15u) == 0u) {
+                    d = dt0 * fast_exp2_small(fast_sin_turns_i(t * 5.5f) * .035f);
+                    trem = 1.0f - .25f * (.5f + .5f * fast_sin_turns_i(t * 3.0f));
+                }
+                float s = sine_step_fast(&p0, d) + .25f * sine_step_fast(&p1, d * 2.01f) + .12f * sine_step_fast(&p2, d * 3.0f);
+                float a = (t < .22f ? t * (1.0f / .22f) : 1.0f) * trem;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * a * .45f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p2;
+            break;
+        }
+        default: {                 /* SEA_SUBMARINE: a sonar ping and its echo */
+            float p0 = v->ph[0], e0 = v->env[0], e1 = v->env[1], m0 = v->mul[0];
+            float d = dt0 * 2.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if (e1 == 0.0f && t >= .45f) e1 = .35f;
+                float s = sine_step_fast(&p0, d);
+                float a = (t < .003f ? t * (1.0f / .003f) : 1.0f) * e0;
+                if (t >= .45f) a += (t < .453f ? (t - .45f) * (1.0f / .003f) : 1.0f) * e1;
+                if (t > 1.3f) a *= (1.45f - t) * (1.0f / .15f);           /* a gentle end to the tail */
+                e0 *= m0;
+                e1 *= m0;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * a * .5f);
+                t += INV_RATE;
+                if (t > 1.45f || rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->env[0] = e0; v->env[1] = e1;
+            break;
+        }
+        }
     } else if (v->idx == KIT_STEEL) {
         float dt0 = v->freq * INV_RATE * vib;
         float p = v->ph[0], e0 = v->env[0], e1 = v->env[1], m0 = v->mul[0], m1 = v->mul[1];
@@ -1428,7 +1605,7 @@ C1_CODE static void render_voice(Voice *v, unsigned index, unsigned frames, floa
 #undef EMIT
 
 #ifdef PLAT_HOST
-static uint64_t cost_ticks[4], cost_frames[4];
+static uint64_t cost_ticks[SRC_KINDS], cost_frames[SRC_KINDS];
 static uint32_t render_ns_max;
 static float mix_min = 1.0f, peak_toy, peak_echo, peak_room, peak_seen, peak_mix, peak_pre, lim_min = 1.0f, stereo_diff;
 static unsigned inner_clips;
@@ -2287,7 +2464,8 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 int sound_expect(const char *what, int *got)
 {
     if (!strncmp(what, "cost", 4)) {
-        unsigned k = (unsigned)(what[4] - '0') & 3u;
+        unsigned k = (unsigned)(what[4] - '0');
+        if (k >= SRC_KINDS) k = 0;
         *got = cost_frames[k] ? (int)(cost_ticks[k] * 1000u / 24u / cost_frames[k]) : 0;
         cost_ticks[k] = cost_frames[k] = 0;
     }

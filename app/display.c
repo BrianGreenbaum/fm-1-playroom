@@ -9,6 +9,7 @@ enum { CARD_BANK, CARD_ITEM, CARD_SONG };
 #include "characters.c"
 #include "objects.c"
 #include "vehicles.c"
+#include "sea.c"
 
 static PLAT_POOL uint16_t previous_image[SCREEN_W * SCREEN_H];
 static PLAT_POOL uint16_t transfer_strip[SCREEN_W * STRIP_H];
@@ -193,7 +194,7 @@ static void effects(uint32_t now, float t)
     float silly = (float)knob_silly * .01f, ha = age_s(hit_at, now);
     if (silly > .25f && ha < 1.0f && !sleeping) {
         static const uint8_t bits[5] = {C_PINK, C_YELLOW, C_BLUE, C_GREEN, C_PURPLE};
-        unsigned count = bank == BANK_VEHICLES ? 0u : 4u + (unsigned)(silly * 14.0f);   /* vehicles leave a rainbow instead */
+        unsigned count = bank == BANK_VEHICLES || bank == BANK_SEA ? 0u : 4u + (unsigned)(silly * 14.0f);   /* vehicles leave a rainbow, sea friends bubbles */
         for (unsigned i = 0; i < count; ++i) {
             uint32_t h = (hit_count * 131u + i) * 2654435761u;
             float ang = (float)(h >> 8 & 255u) * (1.0f / 256.0f), sp = 70.0f + (float)(h >> 16 & 63u) * 2.0f;
@@ -441,6 +442,11 @@ static Motion motion(uint32_t now, float t)
             m.rot -= .35f * fade * (.4f + .6f * k);
             m.lift += bounce_lift(a * .8f) * 1.6f;
             break;
+        case BANK_SEA:                            /* does a slow underwater somersault */
+            if (hit_count & 1u)
+                m.rot += 12.566371f * ease;
+            m.lift += bounce_lift(a * .7f) * 1.2f;
+            break;
         default:
             break;
         }
@@ -501,6 +507,10 @@ static void friends_layer(uint32_t now, const Pose *base)
             float k = sc * .8f;
             Xf x = xf(at[0], y - 50.0f * k, at[2] * .8f * (1.0f + sq), k * (1.0f - sq), 0);
             draw_vehicle(&x, idx, ps.mouth * .6f, base->t, &ps);
+        } else if (kind == SRC_SEA) {
+            float k = sc * .72f;
+            Xf x = xf(at[0], y - 50.0f * k, at[2] * .72f * (1.0f + sq), k * (1.0f - sq), 0);
+            draw_sea(&x, idx, ps.mouth * .6f, base->t, &ps);
         } else {
             float k = sc * .72f;
             Xf x = xf(at[0], y - 70.0f * k, k * (1.0f + sq), k * (1.0f - sq), 0);
@@ -721,6 +731,53 @@ static void stage_vehicles(uint32_t now, float t)
         offer_top(vehicle_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
 }
 
+/* Under the sea: the sky stays up top, the sea fills the rest, with sand, swaying weed and rising bubbles. */
+static void stage_sea(uint32_t now, float t)
+{
+    sky(now, 0);
+    Xf screen = xf(0, 0, 1, 1, 0);
+    int idx = items[BANK_SEA];
+    float a = age_s(hit_at, now), any = a < 1.2f ? 1.0f - a / 1.2f : 0;
+    if (panel_keys) any = 1.0f;
+    float scroll = wrapf((float)now * .02f, 40.0f);
+    paper_still = 1;
+    rounded(&screen, -4, 72, 248, 176, 0, C_BLUE, 0);
+    rounded(&screen, -4, 206, 248, 40, 0, C_TAN, 0);
+    paper_still = 0;
+    for (int i = -1; i < 7; ++i)
+        circle(&screen, (float)i * 40.0f + scroll, 73, 11, C_BLUE, 0);           /* the waves on top */
+    for (int w = 0; w < 4; ++w) {                                                  /* seaweed sways */
+        static const float at[4] = {18, 64, 186, 226};
+        float x = at[w], y = 212.0f;
+        for (int k = 0; k < 4; ++k) {
+            float y1 = y - 16.0f, sway = fm_sin_turns(t * .3f + (float)k * .15f + (float)w * .25f) * (3.0f + 2.0f * (float)k);
+            stroke(&screen, x, y, at[w] + sway, y1, 6, (w & 1) ? C_DGREEN : C_GREEN);
+            x = at[w] + sway;
+            y = y1;
+        }
+    }
+    unsigned rising = 3u + (unsigned)(any * 6.0f) + (unsigned)(knob_silly > 25 ? 4u : 0u);   /* bubbles, more while it plays */
+    for (unsigned i = 0; i < rising; ++i) {
+        uint32_t h = (i + 1u) * 2654435761u;
+        float speed = .018f + (float)(h & 7u) * .003f;
+        float y = 214.0f - wrapf((float)(h >> 8 & 255u) + (float)now * speed, 140.0f);
+        float x = 20.0f + (float)(h % 200u) + fm_sin_turns(t * .5f + (float)i * .21f) * 5.0f;
+        float r = 3.0f + (float)(h >> 4 & 3u);
+        circle(&screen, x, y, r, C_LIGHT, 0);
+        circle(&screen, x, y, r * .6f, C_BLUE, 0);
+    }
+    Motion m = motion(now, t);
+    Pose p = pose_now(now, t, &m);
+    float s = m.scale * .82f, swim = fm_sin_turns(t * .25f) * 6.0f;
+    float base = idx == SEA_CRAB ? 186.0f : 140.0f;
+    if (idx == SEA_CRAB) swim = 0;
+    Xf body = xf(120 + m.dx - any * 6.0f, base - m.lift + swim, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot * .5f);
+    draw_sea(&body, idx, any, t, &p);
+    friends_layer(now, &p);
+    if (a < .9f && !sleeping && !item_card_up(now))
+        offer_top(sea_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
+}
+
 static void stage_drums(uint32_t now, float t)
 {
     sky(now, 0);
@@ -873,6 +930,7 @@ static void display_frame(void)
     case BANK_ANIMALS: stage_animals(now, t); break;
     case BANK_INSTRUMENTS: stage_instruments(now, t); break;
     case BANK_DRUMS: stage_drums(now, t); break;
+    case BANK_SEA: stage_sea(now, t); break;
     default: stage_vehicles(now, t); break;
     }
     effects(now, t);

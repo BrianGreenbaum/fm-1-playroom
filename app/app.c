@@ -1,5 +1,5 @@
 /* Playroom: a toy firmware for the M-VAVE FM-1.
-   PRESET picks a bank of sounds (Animals, Instruments, Drums, Vehicles), ALGORITHM picks who plays,
+   PRESET picks a bank of sounds (Animals, Instruments, Drums, Vehicles, Under the sea), ALGORITHM picks who plays,
    SELECT picks a song, PLAY plays it in that sound, REC plays along with it (the next key lights up).
    K1-K4 are Weather, Friends, Silly and Echo.
    Every other button is a toy sound. Nothing is ever saved. */
@@ -7,9 +7,9 @@
 #include "fastmath.h"
 #include "sound.h"
 
-enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_COUNT };
-static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES"};
-static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, VEH_COUNT};
+enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_SEA, BANK_COUNT };
+static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES", "UNDER THE SEA"};
+static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, VEH_COUNT, SEA_COUNT};
 
 #define NAP_MS 60000u
 #define DEEP_NAP_MS 120000u          /* two minutes into a nap: lowest backlight, every light off */
@@ -41,6 +41,7 @@ static void current_source(int *kind, int *idx)
     case BANK_ANIMALS: *kind = SRC_ANIMAL; *idx = item; break;
     case BANK_INSTRUMENTS: *kind = SRC_INST; *idx = item; break;
     case BANK_DRUMS: *kind = SRC_DRUM; *idx = item; break;
+    case BANK_SEA: *kind = SRC_SEA; *idx = item; break;
     default: *kind = SRC_VEHICLE; *idx = item; break;
     }
 }
@@ -52,7 +53,7 @@ static const char *item_name(void)
     int kind, idx;
     current_source(&kind, &idx);
     return kind == SRC_ANIMAL ? animal_names[idx] : kind == SRC_INST ? instrument_names[idx] :
-           kind == SRC_VEHICLE ? vehicle_names[idx] : kit_names[idx];
+           kind == SRC_VEHICLE ? vehicle_names[idx] : kind == SRC_SEA ? sea_names[idx] : kit_names[idx];
 }
 
 
@@ -151,7 +152,7 @@ static void say_name(int clip)
 
 static int item_clip(void)
 {
-    static const uint8_t first[BANK_COUNT] = {VOICE_ANIMALS, VOICE_INSTRUMENTS, VOICE_DRUMS, VOICE_VEHICLES};
+    static const uint8_t first[BANK_COUNT] = {VOICE_ANIMALS, VOICE_INSTRUMENTS, VOICE_DRUMS, VOICE_VEHICLES, VOICE_SEA};
     return first[bank] + items[bank];
 }
 
