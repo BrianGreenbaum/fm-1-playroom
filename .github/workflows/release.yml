@@ -1,0 +1,44 @@
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playroom-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      sdk: true
+      tests-block: true
+      build: |
+        set -euo pipefail
+        sudo apt-get update -qq && sudo apt-get install -y -qq libfribidi0
+        python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
+        mkdir -p build/release-assets
+        if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          version=${GITHUB_REF_NAME#v}
+          FM1B_TOOLCHAIN=jieli ./build.sh --release "$version"
+          cp "app/build/playroom-$version.fwsc" build/release-assets/
+        else
+          FM1B_TOOLCHAIN=jieli ./build.sh
+          cp app/build/playroom.fwsc build/release-assets/
+        fi
+        cp app/build/firmware.json build/release-assets/
+      test: |
+        set -euo pipefail
+        ./build.sh --host
+        mkdir -p app/build/host/checks
+        app/build/host/playroom_host tests/smoke.txt app/build/host/checks
+      packages: build/release-assets/*

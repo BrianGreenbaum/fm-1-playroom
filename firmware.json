@@ -3,12 +3,18 @@
   "id": "playroom",
   "name": "Playroom",
   "author": "Brian Greenbaum",
-  "tagline": "A toy box of animals, instruments, drums and songs",
-  "description": "A kid-friendly FM-1 firmware. Every key makes a paper cut-out animal, instrument or drum bounce and sing, PLAY sings nursery songs, and the key lights teach the tune. Every button is a toy sound, and nothing can be saved or broken.",
+  "license": "MIT",
+  "tagline": "A toy box of animals, instruments, drums, vehicles, sea creatures and songs",
+  "description": "A kid-friendly FM-1 firmware across five banks: 16 animals, 12 instruments, 8 drum kits, 9 vehicles and 6 sea creatures. Every key makes a paper cut-out character bounce and sing, PLAY sings 12 public-domain songs while key lights teach the tune, and every button is a toy sound. Nothing can be saved or broken.",
   "tags": ["synth"],
+  "install": "https://fm-1-playroom.vercel.app/install/",
+  "site": "https://fm-1-playroom.vercel.app/",
+  "source": "https://github.com/BrianGreenbaum/fm-1-playroom",
+  "screenshot": "demo/card.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
     "features": ["usb-audio-in", "second-core", "velocity", "pressure", "screen-reader"]
-  }
+  },
+  "credits": "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
 }
