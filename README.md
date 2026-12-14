@@ -38,10 +38,8 @@ or a note is playing it says the name softly on top, and the music dips a little
 
 The takes are in `sounds/voice/` (one recording per bank, with each name's start and end in `items.json`).
 `python3 tools/make_voice.py app/voice_gen.h [preview_dir]` cuts them into 4-bit IMA ADPCM clips at 8 kHz
-(57 names, about 212 KB of flash). With trimmed/packed fonts and `boot_pack`, the app image is about 538 KB of the 581 KB slot (~43 KB free).
-New banks go last in `make_voice.py`, after the songs, so older offsets never move. A bank whose take isn't in `sounds/voice/`
-yet is skipped and its names stay silent: Under the sea needs `sounds/voice/sea.mp3` (whale, dolphin, fish, crab,
-jellyfish, submarine, timed in `items.json`).
+(63 names, about 225 KB of flash). With trimmed/packed fonts and `boot_pack`, the app image is about 568 KB of the 581 KB slot (13.9 KB free).
+All five banks and all twelve songs are voiced; any new banks go last in `make_voice.py`, after the existing clips, so older offsets never move and any bank without a take in `sounds/voice/` stays silent.
 
 ## Knobs and buttons
 
@@ -103,9 +101,9 @@ python3 tools/preview.py
 
 From the simulator, choose **Install on FM-1**. In Chrome or Edge, connect the FM-1 with a USB data cable, allow MIDI access, select its port if asked, and choose **Install Playroom**. Keep the cable connected until the FM-1 restarts as `FM-1_721500`. The installer sends `app/build/playroom.fwsc`, or the committed `site/firmware/playroom.fwsc` when there is no local device build.
 
-You can also install that `.fwsc` file with [FM-Static](https://seajaysec.github.io/fm-static/). Back up other firmware's patches first. The [FM-1 Firmware Hub rescue guide](https://thefirmwarehub.com/kb/#the-usb-rescue) covers returning to stock.
+You can also install that `.fwsc` file with [FM-Static](https://seajaysec.github.io/fm-static/). Playroom does not read or save patches or projects on the FM-1's flash, though switching firmwares can overwrite or leave behind another firmware's stored data—back up your patches and samples before switching. The [FM-1 Firmware Hub rescue guide](https://thefirmwarehub.com/kb/#the-usb-rescue) covers returning to stock.
 
-The device build passes all platform checks (538 KB image in a 581 KB slot, 21 KB RAM code in `.ram_text` with dual-core voice rendering, 43 KB RAM, 306 KB pool).
+The device build passes all platform checks (568 KB image in a 581 KB slot with 13.9 KB free, 25 KB RAM code in `.ram_text` with dual-core voice rendering, 43 KB RAM, 306 KB pool).
 
 ## Build and test
 
@@ -123,4 +121,4 @@ The smoke test covers banks, items, knobs, toys, the mash party, teaching, song 
 
 The animal calls were generated with Google Gemini as 10-second clips. `tools/pick_calls.py` finds the call in each clip, removes background noise and pre-roll, and writes 8-bit mu-law at 11 kHz, about 1.3 seconds at most. `sounds/animals/picks.json` records which take was chosen. `tools/find_roots.py` measures each call's pitch into `sounds/animals/roots.json`, which you can edit by hand. A call without a clear pitch (bark, quack, oink) plays untuned.
 
-[Third-party firmware notices](THIRD_PARTY_NOTICES.md)
+[MIT License](LICENSE) · [Third-party firmware notices](THIRD_PARTY_NOTICES.md)

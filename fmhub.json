@@ -1,0 +1,10 @@
+{
+  "what": "A kid-friendly toy box with paper cut-out art: 16 animals, 12 instruments, 8 drum kits, 9 vehicles and 6 sea creatures. Every key makes the character bounce and sing, PLAY sings 12 public-domain songs while key lights teach the tune, and nothing can be saved or broken.",
+  "displayname": "Playroom",
+  "author": "Brian Greenbaum",
+  "kinds": ["synth"],
+  "play": "https://fm-1-playroom.vercel.app/emu/",
+  "image": "demo/card.png",
+  "color": "#F7C548",
+  "sounds": "own: 16 animal calls generated with Google Gemini and 63 spoken names generated with ElevenLabs (paid plan); all instruments, drums, vehicles, sea creatures and toy sounds are synthesized in code"
+}

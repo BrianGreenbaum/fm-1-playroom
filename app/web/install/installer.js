@@ -139,7 +139,7 @@ install.addEventListener("click", async () => {
   say("Checking the selected FM-1 before writing…");
   try {
     if (navigator.locks) {
-      await navigator.locks.request("afterglow-fm1-install", { ifAvailable: true }, async (lock) => {
+      await navigator.locks.request("playroom-fm1-install", { ifAvailable: true }, async (lock) => {
         if (!lock) throw new Error("Another Playroom tab is already installing firmware.");
         await flash(selected);
       });
