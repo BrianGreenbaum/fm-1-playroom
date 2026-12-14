@@ -6,5 +6,6 @@
   "play": "https://fm-1-playroom.vercel.app/emu/",
   "image": "demo/card.png",
   "color": "#F7C548",
-  "sounds": "own: 16 animal calls generated with Google Gemini and 63 spoken names generated with ElevenLabs (paid plan); all instruments, drums, vehicles, sea creatures and toy sounds are synthesized in code"
+  "sounds": "own: 16 animal calls generated with Google Gemini and 63 spoken names generated with ElevenLabs (paid plan); all instruments, drums, vehicles, sea creatures and toy sounds are synthesized in code",
+  "verify": "hub-56af6d94"
 }
