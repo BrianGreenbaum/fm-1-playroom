@@ -3,4 +3,5 @@
 "drums":[["toy_drums", 0.08, 1.24], ["bongos", 1.68, 2.52], ["pots_and_pans", 3.04, 4.04], ["body_band", 4.56, 5.467], ["rock_drums", 6.0, 7.16], ["marching_band", 7.52, 8.507], ["steel_drum", 9.2, 9.88], ["latin_drums", 10.56, 11.76]],
 "vehicles":[["car", 0.08, 0.64], ["train", 1.2, 1.84], ["fire_truck", 2.56, 3.307], ["plane", 4.04, 4.4], ["boat", 4.96, 5.547], ["bike", 6.12, 6.6], ["tractor", 7.12, 7.76], ["rocket", 8.32, 9.2], ["police_car", 0.08, 1.44, "police"]],
 "songs":[["twinkle", 0.08, 2.12], ["mary", 2.88, 4.267], ["macdonald", 4.92, 5.92], ["row", 6.56, 8.4], ["birthday", 8.96, 10.013], ["bridge", 10.48, 11.6], ["jacques", 12.0, 12.973], ["spider", 13.44, 15.12], ["jingle", 0.16, 1.147, "christmas"], ["deck", 1.8, 2.68, "christmas"], ["wish", 3.36, 5.12, "christmas"], ["silent", 5.76, 6.96, "christmas"]],
-"sea":[["whale", 0.0, 0.652], ["dolphin", 1.047, 1.675], ["fish", 2.082, 2.643], ["crab", 3.026, 3.577], ["jellyfish", 3.938, 4.798], ["submarine", 5.093, 5.909]]}
+"sea":[["whale", 0.0, 0.652], ["dolphin", 1.047, 1.675], ["fish", 2.082, 2.643], ["crab", 3.026, 3.577], ["jellyfish", 3.938, 4.798], ["submarine", 5.093, 5.909]],
+"space":[["alien", 0.0, 0.8], ["robot", 1.04, 1.68], ["ufo", 2.107, 3.04], ["astronaut", 3.333, 4.08], ["planet", 4.72, 5.04], ["shooting_star", 5.413, 6.64]]}

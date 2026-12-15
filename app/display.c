@@ -10,6 +10,7 @@ enum { CARD_BANK, CARD_ITEM, CARD_SONG };
 #include "objects.c"
 #include "vehicles.c"
 #include "sea.c"
+#include "space.c"
 
 static PLAT_POOL uint16_t previous_image[SCREEN_W * SCREEN_H];
 static PLAT_POOL uint16_t transfer_strip[SCREEN_W * STRIP_H];
@@ -205,7 +206,7 @@ static void effects(uint32_t now, float t)
                 circle(&c, 2.5f, -1.5f, 3.2f, bits[i % 5u], 0);
                 const float tip[6] = {-5.5f, -.5f, 5.5f, -.5f, 0, 6};
                 poly(&c, tip, 3, bits[i % 5u], 0);
-            } else if (bank == BANK_DRUMS || i % 3u == 0)
+            } else if (bank == BANK_DRUMS || bank == BANK_SPACE || i % 3u == 0)   /* stars for drums and space */
                 star_shape(&c, 0, 0, 6, 2.5f, 5, 0, bits[i % 5u], 0);
             else
                 rounded(&c, -4, -2.5f, 8, 5, 1, bits[i % 5u], 0);
@@ -442,6 +443,10 @@ static Motion motion(uint32_t now, float t)
             m.rot -= .35f * fade * (.4f + .6f * k);
             m.lift += bounce_lift(a * .8f) * 1.6f;
             break;
+        case BANK_SPACE:                          /* floats up and twirls, as if there were no gravity */
+            m.rot -= 12.566371f * ease * ((hit_count & 1u) ? 1.0f : -1.0f);   /* a whole turn on stage (it halves rot) */
+            m.lift += bounce_lift(a * .5f) * 1.8f;
+            break;
         case BANK_SEA:                            /* does a slow underwater somersault */
             if (hit_count & 1u)
                 m.rot += 12.566371f * ease;
@@ -507,6 +512,10 @@ static void friends_layer(uint32_t now, const Pose *base)
             float k = sc * .8f;
             Xf x = xf(at[0], y - 50.0f * k, at[2] * .8f * (1.0f + sq), k * (1.0f - sq), 0);
             draw_vehicle(&x, idx, ps.mouth * .6f, base->t, &ps);
+        } else if (kind == SRC_SPACE) {
+            float k = sc * .68f;
+            Xf x = xf(at[0], y - 50.0f * k, at[2] * .68f * (1.0f + sq), k * (1.0f - sq), 0);
+            draw_space(&x, idx, ps.mouth * .6f, base->t, &ps);
         } else if (kind == SRC_SEA) {
             float k = sc * .72f;
             Xf x = xf(at[0], y - 50.0f * k, at[2] * .72f * (1.0f + sq), k * (1.0f - sq), 0);
@@ -778,6 +787,43 @@ static void stage_sea(uint32_t now, float t)
         offer_top(sea_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
 }
 
+/* Outer space: deep blue all over, twinkling stars, a far-off Earth and a grey moon to stand on. */
+static void stage_space(uint32_t now, float t)
+{
+    Xf screen = xf(0, 0, 1, 1, 0);
+    int idx = items[BANK_SPACE];
+    float a = age_s(hit_at, now), any = a < 1.2f ? 1.0f - a / 1.2f : 0;
+    if (panel_keys) any = 1.0f;
+    paper_still = 1;
+    rounded(&screen, -4, -4, 248, 248, 0, C_BGN, 0);
+    for (unsigned i = 0; i < 18u; ++i) {                                          /* stars twinkle */
+        uint32_t h = (i + 7u) * 2654435761u;
+        float x = 8.0f + (float)(h % 224u), y = 8.0f + (float)((h >> 8) % 170u);
+        float r = 2.0f + (float)(h >> 20 & 3u) + (any > .05f && ((now / 150u) + i) % 4u == 0u ? 2.0f : 0.0f);
+        if (((now / 500u) + i) % 6u)
+            star_shape(&screen, x, y, r, r * .4f, 4, 0, (i % 5u) ? C_LIGHT : C_YELLOW, 0);
+    }
+    circle(&screen, 204, 36, 16, C_BLUE, 0);                                        /* Earth, far away */
+    ellipse(&screen, 198, 30, 7, 5, C_GREEN, 0);
+    ellipse(&screen, 210, 42, 5, 4, C_GREEN, 0);
+    paper_still = 0;
+    rounded(&screen, -4, 204, 248, 44, 0, C_GREY, 0);                               /* the moon's ground */
+    for (int i = 0; i < 4; ++i) {
+        static const float cx[4] = {28, 92, 160, 214};
+        ellipse(&screen, cx[i], 218.0f + (float)(i & 1) * 10.0f, 14.0f - (float)(i & 1) * 4.0f, 4, C_DGREY, 0);
+    }
+    Motion m = motion(now, t);
+    Pose p = pose_now(now, t, &m);
+    float s = m.scale * .8f, drift = fm_sin_turns(t * .2f) * 5.0f;
+    float base = idx == SPACE_ROBOT || idx == SPACE_ALIEN ? 148.0f : idx == SPACE_ASTRONAUT ? 142.0f : 124.0f;
+    if (idx == SPACE_ROBOT || idx == SPACE_ALIEN) drift = 0;
+    Xf body = xf(120 + m.dx - any * 6.0f, base - m.lift + drift, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot * .5f);
+    draw_space(&body, idx, any, t, &p);
+    friends_layer(now, &p);
+    if (a < .9f && !sleeping && !item_card_up(now))
+        offer_top(space_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
+}
+
 static void stage_drums(uint32_t now, float t)
 {
     sky(now, 0);
@@ -931,6 +977,7 @@ static void display_frame(void)
     case BANK_INSTRUMENTS: stage_instruments(now, t); break;
     case BANK_DRUMS: stage_drums(now, t); break;
     case BANK_SEA: stage_sea(now, t); break;
+    case BANK_SPACE: stage_space(now, t); break;
     default: stage_vehicles(now, t); break;
     }
     effects(now, t);

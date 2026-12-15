@@ -25,12 +25,13 @@ import json, os, re, subprocess, sys, collections
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOST = os.path.join(ROOT, 'app', 'build', 'host', 'playroom_host')
 OUT = '/tmp/playroom_level_audit'
-BANKS = [('animal', 16), ('inst', 12), ('drums', 8), ('vehicle', 9), ('sea', 6)]
+BANKS = [('animal', 16), ('inst', 12), ('drums', 8), ('vehicle', 9), ('sea', 6), ('space', 6)]
 NAMES = {'animal': ["cow", "duck", "cat", "dog", "sheep", "frog", "bird", "lion", "pig", "horse", "chick", "owl", "elephant", "donkey", "goat", "rooster"],
          'inst': ["piano", "guitar", "banjo", "violin", "xylophone", "flute", "trumpet", "music box", "sax", "bass", "electric guitar", "clarinet"],
          'drums': ["toy drums", "bongos", "pots and pans", "body band", "rock", "marching", "steel drum", "latin"],
          'vehicle': ["car", "train", "fire truck", "plane", "boat", "bike", "tractor", "rocket", "police car"],
-         'sea': ["whale", "dolphin", "fish", "crab", "jellyfish", "submarine"]}
+         'sea': ["whale", "dolphin", "fish", "crab", "jellyfish", "submarine"],
+         'space': ["alien", "robot", "ufo", "astronaut", "planet", "shooting star"]}
 SETUPS = {
     'plain': [],
     'friends4': ['turn K2 1'] * 4,
