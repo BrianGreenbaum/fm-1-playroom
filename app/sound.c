@@ -173,6 +173,7 @@ static int song_source_kind, song_source_idx;
 
 /* Weather ambience & silly FX state. */
 static uint32_t ambience_hold;          /* samples of rain or crickets left after the last note */
+static int amb_space;                   /* the last note was in Outer space: no rain patter or crickets on the moon */
 static float amb_env, rain_lp, rain_lp2, drip_amp, drip_phase, drip_freq, cricket_t;
 static float trem_phase, crush_hold_l, crush_hold_r, wah_phase, wah_lp_l, wah_bp_l, wah_lp_r, wah_bp_r, ring_phase;
 static unsigned crush_count;
@@ -359,11 +360,13 @@ static const float trim_inst[INST_COUNT] = {0.94f, 1.30f, 0.23f, 1.15f, 0.71f, 0
 static const float trim_kit[KIT_COUNT] = {0.78f, 0.82f, 1.17f, 0.87f, 0.66f, 0.72f, 0.91f, 0.70f};
 static const float trim_vehicle[VEH_COUNT] = {0.86f, 0.70f, 1.30f, 0.70f, 0.59f, 0.97f, 0.68f, 0.86f, 2.40f};
 static const float trim_sea[SEA_COUNT] = {0.88f, 1.50f, 1.30f, 0.65f, 1.43f, 1.50f};
+static const float trim_monster[MON_COUNT] = {1.50f, 1.43f, 1.59f, 1.11f, 1.29f, 1.67f};
 static const float trim_space[SPACE_COUNT] = {1.36f, 1.60f, 1.36f, 1.76f, 1.76f, 1.25f};
 static float level_trim(int kind, int idx)
 {
     return kind == SRC_ANIMAL ? trim_animal[idx] : kind == SRC_INST ? trim_inst[idx] : kind == SRC_DRUM ? trim_kit[idx] :
-           kind == SRC_SEA ? trim_sea[idx] : kind == SRC_SPACE ? trim_space[idx] : trim_vehicle[idx];
+           kind == SRC_SEA ? trim_sea[idx] : kind == SRC_SPACE ? trim_space[idx] :
+           kind == SRC_MONSTER ? trim_monster[idx] : trim_vehicle[idx];
 }
 
 void sound_note_on(int owner, int kind, int idx, int note, float velocity, int choke)
@@ -554,6 +557,32 @@ void sound_note_on(int owner, int kind, int idx, int note, float velocity, int c
             v->env[2] = 0.0f; v->mul[2] = fm_expf(-40.0f * INV_RATE);      /* each sparkle's ping */
             break;
         }
+    } else if (kind == SRC_MONSTER) {
+        switch (idx) {
+        case MON_FUZZY:
+            v->env[0] = 1.0f; v->mul[0] = fm_expf(-12.0f * INV_RATE);      /* the scoop down onto the note */
+            v->rel_mul = release_step(.15f);
+            break;
+        case MON_SLIME:
+            v->env[0] = 1.0f; v->mul[0] = fm_expf(-30.0f * INV_RATE);      /* the bloop up from below */
+            v->rel_mul = release_step(.2f);
+            break;
+        case MON_GHOST:
+            v->env[0] = 1.0f; v->mul[0] = fm_expf(-8.0f * INV_RATE);       /* the slide down: boo-oo */
+            v->rel_mul = release_step(.4f);
+            break;
+        case MON_DRAGON:
+            v->env[0] = 1.0f; v->mul[0] = fm_expf(-25.0f * INV_RATE);      /* the puff of breath */
+            v->env[1] = 1.0f; v->mul[1] = fm_expf(-6.0f * INV_RATE);       /* the horn's brightness settles */
+            v->rel_mul = release_step(.1f);
+            break;
+        case MON_YETI:
+            v->rel_mul = release_step(.2f);
+            break;
+        default:   /* MON_GIGGLE */
+            v->rel_mul = release_step(.12f);
+            break;
+        }
     } else {
         int key = drum_key(owner, note);
         int slot = idx == KIT_STEEL ? 0 : drum_key_slot[key];
@@ -595,6 +624,7 @@ void sound_note_on(int owner, int kind, int idx, int note, float velocity, int c
     e->key = (uint8_t)(owner < NKEYS ? owner : note - 53);
     e->song = owner == SONG_OWNER;
     ++note_serial;
+    amb_space = kind == SRC_SPACE;
     ambience_hold = (uint32_t)(8.0f / INV_RATE);   /* the weather sounds for a while after playing, then rests */
 }
 
@@ -772,6 +802,285 @@ static inline __attribute__((always_inline)) float sample_read(const int8_t *s, 
     if (st) { out_l[(n)] += _s * gl; out_r[(n)] += _s * gr; } \
     else    { out_l[(n)] += _s; } \
 } while (0)
+
+/* Outer space and Monsters run from the flash (the RAM code region is full): render_voice calls this through a
+   pointer, since a direct jump from RAM does not reach the flash. Same locals and EMIT as render_voice. */
+static void render_far(Voice *v, unsigned frames, float *out_l, float *out_r, int st, float vib, float press,
+                       float vel, float gl, float gr, int gate, int cut, float rel_mul, float *t_io, float *rel_io,
+                       uint32_t *rng_io)
+{
+    float t = *t_io, rel = *rel_io;
+    uint32_t rng = *rng_io;
+    if (v->kind == SRC_SPACE) {
+        float dt0 = v->freq * INV_RATE * vib * (1.0f + .06f * press);
+        if (press > 0.0f) vel *= 1.0f + .22f * press;
+        switch (v->idx) {
+        case SPACE_ALIEN: {        /* a wobbly, scooping theremin: woo-oo-oo */
+            float p0 = v->ph[0], p1 = v->ph[1], lp = v->lp, es = v->env[0], ms = v->mul[0];
+            float d = dt0;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 15u) == 0u) {
+                    float depth = .02f + .03f * c1_minf(t * 2.0f, 1.0f);
+                    d = dt0 * fast_exp2_small(-.4f * es + depth * fast_sin_turns_i(t * 6.5f));
+                }
+                float s = sine_step_fast(&p0, d) + .18f * sine_step_fast(&p1, d * 2.0f);
+                lp += .35f * (s - lp);
+                float a = t < .03f ? t * (1.0f / .03f) : 1.0f;
+                es *= ms;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, lp * a * .5f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->lp = lp; v->env[0] = es;
+            break;
+        }
+        case SPACE_ROBOT: {        /* beep boop: a soft square that hops between the note and a fourth below */
+            float p0 = v->ph[0], lp = v->lp, lp2 = v->lp2;
+            float d = dt0, a = 1.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 7u) == 0u) {
+                    float u = t * (1.0f / .15f);
+                    int step = (int)u;
+                    u -= (float)step;
+                    d = dt0 * ((step & 1) ? .75f : 1.0f);
+                    a = u < .04f ? u * 25.0f : u > .86f ? (1.0f - u) * (1.0f / .14f) : 1.0f;   /* a little gap between beeps */
+                }
+                float s = sine_step_fast(&p0, d);
+                float sq = s * 3.0f;
+                sq = sq > 1.0f ? 1.0f : sq < -1.0f ? -1.0f : sq;
+                lp += .3f * (sq - lp);
+                lp2 += .3f * (lp - lp2);
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, lp2 * a * .38f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->lp = lp; v->lp2 = lp2;
+            break;
+        }
+        case SPACE_UFO: {          /* the flying saucer: a fast, deep wee-oo wobble with a shimmer above */
+            float p0 = v->ph[0], p1 = v->ph[1];
+            float d = dt0, trem = 1.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 15u) == 0u) {
+                    d = dt0 * fast_exp2_small(.2f * fast_sin_turns_i(t * 7.0f));
+                    trem = .85f + .15f * fast_sin_turns_i(t * 14.0f);
+                }
+                float s = sine_step_fast(&p0, d) + .3f * sine_step_fast(&p1, d * 3.01f);
+                float a = (t < .06f ? t * (1.0f / .06f) : 1.0f) * trem;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * a * .42f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1;
+            break;
+        }
+        case SPACE_ASTRONAUT: {    /* a walkie-talkie: beep beep, then a soft crackle of radio */
+            float p0 = v->ph[0], lp = v->lp, bp = v->bp, hiss = v->env[0], mh = v->mul[0];
+            for (unsigned n = 0; n < frames; ++n) {
+                float d = t < .14f ? dt0 * 2.0f : dt0 * 2.52f;
+                float beep = t < .11f || (t >= .15f && t < .26f) ? 1.0f : 0.0f;
+                float s = sine_step_fast(&p0, d) * beep;
+                float nz = vrand(&rng);
+                lp += .3f * (nz - lp);                                     /* radio band: about 300 Hz to 2.5 kHz */
+                bp += .05f * (lp - bp);
+                float crackle = t >= .28f ? (lp - bp) * hiss * (.6f + .4f * fast_sin_turns_i(t * 9.0f)) : 0.0f;
+                if (t >= .28f) hiss *= mh;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * .42f + crackle * .3f);
+                t += INV_RATE;
+                if (t > 1.0f || rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->lp = lp; v->bp = bp; v->env[0] = hiss;
+            break;
+        }
+        case SPACE_PLANET: {       /* a big, slow hum that swells and shimmers, like a ringed planet turning */
+            float p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2], p3 = v->ph3;
+            float shim = 1.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 15u) == 0u)
+                    shim = .8f + .2f * fast_sin_turns_i(t * 1.3f);
+                float s = sine_step_fast(&p0, dt0) + .7f * sine_step_fast(&p1, dt0 * 1.006f) +
+                          .5f * sine_step_fast(&p2, dt0 * .5f) + .12f * shim * sine_step_fast(&p3, dt0 * 3.0f);
+                float a = (t < .35f ? t * (1.0f / .35f) : 1.0f) * shim;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * a * .26f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p2; v->ph3 = p3;
+            break;
+        }
+        default: {                 /* SPACE_STAR: a shooting star swoops down onto the note, sparkles trailing */
+            float p0 = v->ph[0], p1 = v->ph[1], e0 = v->env[0], m0 = v->mul[0], tw = v->env[1], mt = v->mul[1];
+            float next = v->aux, sp = v->env[2], ms = v->mul[2];
+            float d = dt0;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 7u) == 0u) {
+                    float u = c1_minf(t * (1.0f / .35f), 1.0f);
+                    d = dt0 * fast_exp2_small(2.0f * (1.0f - u) * (1.0f - u));
+                }
+                next -= INV_RATE;
+                if (next <= 0.0f) {                                          /* a new sparkle, high above the note */
+                    next = .04f + .05f * (vrand(&rng) * .5f + .5f);
+                    sp = .6f * e0 + .1f;
+                    v->ph3 = dt0 * (4.0f + 2.0f * (vrand(&rng) * .5f + .5f));
+                }
+                float s = sine_step_fast(&p0, d) * e0 + sine_step_fast(&p1, v->ph3) * sp * .35f;
+                e0 *= m0;
+                sp *= ms;
+                tw *= mt;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * .5f * (t < .004f ? t * 250.0f : 1.0f) * (t > 1.0f ? (1.2f - t) * 5.0f : 1.0f));
+                t += INV_RATE;
+                if (t > 1.2f || rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->env[0] = e0; v->env[1] = tw; v->aux = next; v->env[2] = sp;
+            break;
+        }
+        }
+    } else if (v->kind == SRC_MONSTER) {
+        /* Every monster has a clear pitch, so songs work on them: a playful attack, then a steady, held tone. */
+        float dt0 = v->freq * INV_RATE * vib * (1.0f + .06f * press);
+        if (press > 0.0f) vel *= 1.0f + .22f * press;
+        switch (v->idx) {
+        case MON_FUZZY: {          /* rawr: a warm, buzzy growl that scoops down onto the note */
+            float p0 = v->ph[0], p1 = v->ph[1], lp = v->lp, lp2 = v->lp2, es = v->env[0], ms = v->mul[0];
+            float d = dt0, growl = 1.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 15u) == 0u) {
+                    d = dt0 * fast_exp2_small(.25f * es);
+                    growl = 1.0f - .25f * (.5f + .5f * fast_sin_turns_i(t * 28.0f)) * (.3f + .7f * es);
+                }
+                float s = sine_step_fast(&p0, d) + sine_step_fast(&p1, d * 1.005f);
+                float sq = s * 1.6f;
+                sq = sq > 1.0f ? 1.0f : sq < -1.0f ? -1.0f : sq;
+                lp += .22f * (sq - lp);
+                lp2 += .22f * (lp - lp2);
+                float a = (t < .02f ? t * 50.0f : 1.0f) * growl;
+                es *= ms;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, lp2 * a * .5f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->lp = lp; v->lp2 = lp2; v->env[0] = es;
+            break;
+        }
+        case MON_SLIME: {          /* bloop: swoops up from below like a bubble, then a gloopy wobble */
+            float p0 = v->ph[0], p1 = v->ph[1], es = v->env[0], ms = v->mul[0];
+            float d = dt0;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 15u) == 0u)
+                    d = dt0 * fast_exp2_small(-1.0f * es + .03f * fast_sin_turns_i(t * 3.2f));
+                float s = sine_step_fast(&p0, d) + .3f * sine_step_fast(&p1, d * 2.0f);
+                float a = t < .01f ? t * 100.0f : 1.0f;
+                es *= ms;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * a * .45f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->env[0] = es;
+            break;
+        }
+        case MON_GHOST: {          /* boo-oo: a soft, breathy hoot that slides down onto the note and wavers */
+            float p0 = v->ph[0], p1 = v->ph[1], lp = v->lp, es = v->env[0], ms = v->mul[0];
+            float d = dt0;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 15u) == 0u)
+                    d = dt0 * fast_exp2_small(.17f * es + .03f * fast_sin_turns_i(t * 4.5f) * c1_minf(t * 3.0f, 1.0f));
+                float s = sine_step_fast(&p0, d) + .1f * sine_step_fast(&p1, d * 3.0f);
+                lp += .08f * (vrand(&rng) - lp);
+                float a = t < .12f ? t * (1.0f / .12f) : 1.0f;
+                es *= ms;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, (s * .45f + lp * .15f) * a);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->lp = lp; v->env[0] = es;
+            break;
+        }
+        case MON_DRAGON: {         /* toot: a bright little horn with a puff of breath at the start */
+            float p0 = v->ph[0], lp = v->lp, lp2 = v->lp2, eb = v->env[0], mb = v->mul[0], ef = v->env[1], mf = v->mul[1];
+            for (unsigned n = 0; n < frames; ++n) {
+                float s = sine_step_fast(&p0, dt0);
+                float sq = s * 2.2f;
+                sq = sq > 1.0f ? 1.0f : sq < -1.0f ? -1.0f : sq;
+                float k = .12f + .25f * ef;                                /* the horn opens up as it blows */
+                lp += k * (sq - lp);
+                lp2 += .3f * (vrand(&rng) - lp2);
+                float a = t < .015f ? t * (1.0f / .015f) : 1.0f;
+                eb *= mb;
+                ef *= mf;
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, (lp * .5f + lp2 * eb * .35f) * a);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->lp = lp; v->lp2 = lp2; v->env[0] = eb; v->env[1] = ef;
+            break;
+        }
+        case MON_YETI: {           /* hoo hoo: a deep, round ocarina note that starts with two hoots */
+            float p0 = v->ph[0], p1 = v->ph[1], lp = v->lp;
+            for (unsigned n = 0; n < frames; ++n) {
+                float s = sine_step_fast(&p0, dt0) + .2f * sine_step_fast(&p1, dt0 * 2.0f);
+                lp += .02f * (vrand(&rng) - lp);
+                float a = t < .03f ? t * (1.0f / .03f) : 1.0f;
+                if (t > .13f && t < .22f) a *= .25f + .75f * c1_fabsf(t - .175f) * (1.0f / .045f);   /* the gap between hoots */
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, (s * .5f + lp * .12f) * a);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1; v->lp = lp;
+            break;
+        }
+        default: {                 /* MON_GIGGLE: hee-hee-hee, quick little bursts an octave up, then a held, wiggly note */
+            float p0 = v->ph[0], p1 = v->ph[1];
+            float d = dt0 * 2.0f, a = 1.0f;
+            for (unsigned n = 0; n < frames; ++n) {
+                if ((n & 7u) == 0u) {
+                    float u = t * 8.0f;
+                    if (t < .5f) {
+                        u -= (float)(int32_t)u;
+                        a = u < .6f ? fast_sin_turns_i(u * (1.0f / 1.2f)) : 0.0f;
+                        d = dt0 * 2.0f * fast_exp2_small(.06f * (1.0f - u));
+                    } else {
+                        a = c1_minf((t - .5f) * 20.0f, 1.0f);
+                        d = dt0 * 2.0f * fast_exp2_small(.02f * fast_sin_turns_i(t * 6.0f));
+                    }
+                }
+                float s = sine_step_fast(&p0, d) + .25f * sine_step_fast(&p1, d * 2.0f);
+                if (!gate) rel *= rel_mul;
+                if (cut) rel *= .9945f;
+                EMIT(n, s * a * .4f);
+                t += INV_RATE;
+                if (rel < .0005f) { v->on = 0; break; }
+            }
+            v->ph[0] = p0; v->ph[1] = p1;
+            break;
+        }
+        }
+    }
+    *t_io = t;
+    *rel_io = rel;
+    *rng_io = rng;
+}
+static void (*volatile render_far_ptr)(Voice *, unsigned, float *, float *, int, float, float, float, float, float, int,
+                                       int, float, float *, float *, uint32_t *) = render_far;
 
 /* Hot voice renderer: runs from RAM (.c1_text) on both core 0 and core 1.
    Loop is inverted (kind/idx dispatched once per block) and contains ZERO transcendentals. */
@@ -1059,7 +1368,7 @@ C1_CODE static void render_voice(Voice *v, unsigned index, unsigned frames, floa
                 }
                 float s = sine_step_fast(&p0, d0);
                 float s2 = sine_step_fast(&p1, d1);
-                lp += .08f * (vrand(&rng) - lp);
+                lp += .03f * (vrand(&rng) - lp);                            /* a soft, dark breath */
                 float a = t < (1.0f / 14.0f) ? t * 14.0f : 1.0f;
                 float breath = .06f + (e0 > 1e-4f ? .45f * e0 : 0.0f);
                 if (e0 > 1e-4f) e0 *= m0;
@@ -1520,140 +1829,8 @@ C1_CODE static void render_voice(Voice *v, unsigned index, unsigned frames, floa
             break;
         }
         }
-    } else if (v->kind == SRC_SPACE) {
-        float dt0 = v->freq * INV_RATE * vib * (1.0f + .06f * press);
-        if (press > 0.0f) vel *= 1.0f + .22f * press;
-        switch (v->idx) {
-        case SPACE_ALIEN: {        /* a wobbly, scooping theremin: woo-oo-oo */
-            float p0 = v->ph[0], p1 = v->ph[1], lp = v->lp, es = v->env[0], ms = v->mul[0];
-            float d = dt0;
-            for (unsigned n = 0; n < frames; ++n) {
-                if ((n & 15u) == 0u) {
-                    float depth = .02f + .03f * c1_minf(t * 2.0f, 1.0f);
-                    d = dt0 * fast_exp2_small(-.4f * es + depth * fast_sin_turns_i(t * 6.5f));
-                }
-                float s = sine_step_fast(&p0, d) + .18f * sine_step_fast(&p1, d * 2.0f);
-                lp += .35f * (s - lp);
-                float a = t < .03f ? t * (1.0f / .03f) : 1.0f;
-                es *= ms;
-                if (!gate) rel *= rel_mul;
-                if (cut) rel *= .9945f;
-                EMIT(n, lp * a * .5f);
-                t += INV_RATE;
-                if (rel < .0005f) { v->on = 0; break; }
-            }
-            v->ph[0] = p0; v->ph[1] = p1; v->lp = lp; v->env[0] = es;
-            break;
-        }
-        case SPACE_ROBOT: {        /* beep boop: a soft square that hops between the note and a fourth below */
-            float p0 = v->ph[0], lp = v->lp, lp2 = v->lp2;
-            float d = dt0, a = 1.0f;
-            for (unsigned n = 0; n < frames; ++n) {
-                if ((n & 7u) == 0u) {
-                    float u = t * (1.0f / .15f);
-                    int step = (int)u;
-                    u -= (float)step;
-                    d = dt0 * ((step & 1) ? .75f : 1.0f);
-                    a = u < .04f ? u * 25.0f : u > .86f ? (1.0f - u) * (1.0f / .14f) : 1.0f;   /* a little gap between beeps */
-                }
-                float s = sine_step_fast(&p0, d);
-                float sq = s * 3.0f;
-                sq = sq > 1.0f ? 1.0f : sq < -1.0f ? -1.0f : sq;
-                lp += .3f * (sq - lp);
-                lp2 += .3f * (lp - lp2);
-                if (!gate) rel *= rel_mul;
-                if (cut) rel *= .9945f;
-                EMIT(n, lp2 * a * .38f);
-                t += INV_RATE;
-                if (rel < .0005f) { v->on = 0; break; }
-            }
-            v->ph[0] = p0; v->lp = lp; v->lp2 = lp2;
-            break;
-        }
-        case SPACE_UFO: {          /* the flying saucer: a fast, deep wee-oo wobble with a shimmer above */
-            float p0 = v->ph[0], p1 = v->ph[1];
-            float d = dt0, trem = 1.0f;
-            for (unsigned n = 0; n < frames; ++n) {
-                if ((n & 15u) == 0u) {
-                    d = dt0 * fast_exp2_small(.2f * fast_sin_turns_i(t * 7.0f));
-                    trem = .85f + .15f * fast_sin_turns_i(t * 14.0f);
-                }
-                float s = sine_step_fast(&p0, d) + .3f * sine_step_fast(&p1, d * 3.01f);
-                float a = (t < .06f ? t * (1.0f / .06f) : 1.0f) * trem;
-                if (!gate) rel *= rel_mul;
-                if (cut) rel *= .9945f;
-                EMIT(n, s * a * .42f);
-                t += INV_RATE;
-                if (rel < .0005f) { v->on = 0; break; }
-            }
-            v->ph[0] = p0; v->ph[1] = p1;
-            break;
-        }
-        case SPACE_ASTRONAUT: {    /* a walkie-talkie: beep beep, then a soft crackle of radio */
-            float p0 = v->ph[0], lp = v->lp, bp = v->bp, hiss = v->env[0], mh = v->mul[0];
-            for (unsigned n = 0; n < frames; ++n) {
-                float d = t < .14f ? dt0 * 2.0f : dt0 * 2.52f;
-                float beep = t < .11f || (t >= .15f && t < .26f) ? 1.0f : 0.0f;
-                float s = sine_step_fast(&p0, d) * beep;
-                float nz = vrand(&rng);
-                lp += .3f * (nz - lp);                                     /* radio band: about 300 Hz to 2.5 kHz */
-                bp += .05f * (lp - bp);
-                float crackle = t >= .28f ? (lp - bp) * hiss * (.6f + .4f * fast_sin_turns_i(t * 9.0f)) : 0.0f;
-                if (t >= .28f) hiss *= mh;
-                if (cut) rel *= .9945f;
-                EMIT(n, s * .42f + crackle * .3f);
-                t += INV_RATE;
-                if (t > 1.0f || rel < .0005f) { v->on = 0; break; }
-            }
-            v->ph[0] = p0; v->lp = lp; v->bp = bp; v->env[0] = hiss;
-            break;
-        }
-        case SPACE_PLANET: {       /* a big, slow hum that swells and shimmers, like a ringed planet turning */
-            float p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2], p3 = v->ph3;
-            float shim = 1.0f;
-            for (unsigned n = 0; n < frames; ++n) {
-                if ((n & 15u) == 0u)
-                    shim = .8f + .2f * fast_sin_turns_i(t * 1.3f);
-                float s = sine_step_fast(&p0, dt0) + .7f * sine_step_fast(&p1, dt0 * 1.006f) +
-                          .5f * sine_step_fast(&p2, dt0 * .5f) + .12f * shim * sine_step_fast(&p3, dt0 * 3.0f);
-                float a = (t < .35f ? t * (1.0f / .35f) : 1.0f) * shim;
-                if (!gate) rel *= rel_mul;
-                if (cut) rel *= .9945f;
-                EMIT(n, s * a * .26f);
-                t += INV_RATE;
-                if (rel < .0005f) { v->on = 0; break; }
-            }
-            v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p2; v->ph3 = p3;
-            break;
-        }
-        default: {                 /* SPACE_STAR: a shooting star swoops down onto the note, sparkles trailing */
-            float p0 = v->ph[0], p1 = v->ph[1], e0 = v->env[0], m0 = v->mul[0], tw = v->env[1], mt = v->mul[1];
-            float next = v->aux, sp = v->env[2], ms = v->mul[2];
-            float d = dt0;
-            for (unsigned n = 0; n < frames; ++n) {
-                if ((n & 7u) == 0u) {
-                    float u = c1_minf(t * (1.0f / .35f), 1.0f);
-                    d = dt0 * fast_exp2_small(2.0f * (1.0f - u) * (1.0f - u));
-                }
-                next -= INV_RATE;
-                if (next <= 0.0f) {                                          /* a new sparkle, high above the note */
-                    next = .04f + .05f * (vrand(&rng) * .5f + .5f);
-                    sp = .6f * e0 + .1f;
-                    v->ph3 = dt0 * (4.0f + 2.0f * (vrand(&rng) * .5f + .5f));
-                }
-                float s = sine_step_fast(&p0, d) * e0 + sine_step_fast(&p1, v->ph3) * sp * .35f;
-                e0 *= m0;
-                sp *= ms;
-                tw *= mt;
-                if (cut) rel *= .9945f;
-                EMIT(n, s * .5f * (t < .004f ? t * 250.0f : 1.0f) * (t > 1.0f ? (1.2f - t) * 5.0f : 1.0f));
-                t += INV_RATE;
-                if (t > 1.2f || rel < .0005f) { v->on = 0; break; }
-            }
-            v->ph[0] = p0; v->ph[1] = p1; v->env[0] = e0; v->env[1] = tw; v->aux = next; v->env[2] = sp;
-            break;
-        }
-        }
+    } else if (v->kind == SRC_SPACE || v->kind == SRC_MONSTER) {
+        render_far_ptr(v, frames, out_l, out_r, st, vib, press, vel, gl, gr, gate, cut, rel_mul, &t, &rel, &rng);
     } else if (v->idx == KIT_STEEL) {
         float dt0 = v->freq * INV_RATE * vib;
         float p = v->ph[0], e0 = v->env[0], e1 = v->env[1], m0 = v->mul[0], m1 = v->mul[1];
@@ -2521,7 +2698,7 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
         } else if (amb_env > 0.0f) {
             amb_env *= .99995f;
         }
-        if (amb_env > .001f) {
+        if (amb_env > .001f && !amb_space) {
             if (wx[WX_RAIN] > 0.0f) {
                 float nz = frand();
                 rain_lp += .45f * (nz - rain_lp);
