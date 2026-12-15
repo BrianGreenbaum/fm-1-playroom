@@ -1,5 +1,5 @@
 /* Playroom: a toy firmware for the M-VAVE FM-1.
-   PRESET picks a bank of sounds (Animals, Instruments, Drums, Vehicles, Under the sea, Outer space), ALGORITHM picks who plays,
+   PRESET picks a bank of sounds (Animals, Instruments, Drums, Vehicles, Under the sea, Outer space, Monsters), ALGORITHM picks who plays,
    SELECT picks a song, PLAY plays it in that sound, REC plays along with it (the next key lights up).
    K1-K4 are Weather, Friends, Silly and Echo.
    Every other button is a toy sound. Nothing is ever saved. */
@@ -7,9 +7,9 @@
 #include "fastmath.h"
 #include "sound.h"
 
-enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_SEA, BANK_SPACE, BANK_COUNT };
-static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES", "UNDER THE SEA", "OUTER SPACE"};
-static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, VEH_COUNT, SEA_COUNT, SPACE_COUNT};
+enum { BANK_ANIMALS, BANK_INSTRUMENTS, BANK_DRUMS, BANK_VEHICLES, BANK_SEA, BANK_SPACE, BANK_MONSTERS, BANK_COUNT };
+static const char *const bank_names[BANK_COUNT] = {"ANIMALS", "INSTRUMENTS", "DRUMS", "VEHICLES", "UNDER THE SEA", "OUTER SPACE", "MONSTERS"};
+static const uint8_t bank_sizes[BANK_COUNT] = {ANIMAL_COUNT, INST_COUNT, KIT_COUNT, VEH_COUNT, SEA_COUNT, SPACE_COUNT, MON_COUNT};
 
 #define NAP_MS 60000u
 #define DEEP_NAP_MS 120000u          /* two minutes into a nap: lowest backlight, every light off */
@@ -43,6 +43,7 @@ static void current_source(int *kind, int *idx)
     case BANK_DRUMS: *kind = SRC_DRUM; *idx = item; break;
     case BANK_SEA: *kind = SRC_SEA; *idx = item; break;
     case BANK_SPACE: *kind = SRC_SPACE; *idx = item; break;
+    case BANK_MONSTERS: *kind = SRC_MONSTER; *idx = item; break;
     default: *kind = SRC_VEHICLE; *idx = item; break;
     }
 }
@@ -55,7 +56,8 @@ static const char *item_name(void)
     current_source(&kind, &idx);
     return kind == SRC_ANIMAL ? animal_names[idx] : kind == SRC_INST ? instrument_names[idx] :
            kind == SRC_VEHICLE ? vehicle_names[idx] : kind == SRC_SEA ? sea_names[idx] :
-           kind == SRC_SPACE ? space_names[idx] : kit_names[idx];
+           kind == SRC_SPACE ? space_names[idx] :
+           kind == SRC_MONSTER ? monster_names[idx] : kit_names[idx];
 }
 
 
@@ -154,7 +156,7 @@ static void say_name(int clip)
 
 static int item_clip(void)
 {
-    static const uint8_t first[BANK_COUNT] = {VOICE_ANIMALS, VOICE_INSTRUMENTS, VOICE_DRUMS, VOICE_VEHICLES, VOICE_SEA, VOICE_SPACE};
+    static const uint8_t first[BANK_COUNT] = {VOICE_ANIMALS, VOICE_INSTRUMENTS, VOICE_DRUMS, VOICE_VEHICLES, VOICE_SEA, VOICE_SPACE, VOICE_MONSTERS};
     return first[bank] + items[bank];
 }
 
@@ -419,7 +421,8 @@ static void panel_input(void)
         static const char *const weather_names[5] = {"SUNNY", "RAINY", "SNOWY", "SUNSET", "NIGHT"};
         int zone = clamp(((int)knob_night - 10 + 10) / 20 + (knob[0] > 0 ? 1 : -1), 0, 4);
         knob_night = (uint8_t)(10 + zone * 20);
-        show_meter(weather_names[zone], knob_night, now);
+        static const char *const space_weather[5] = {"SUNNY", "METEORS", "STARDUST", "SUNSET", "NIGHT"};
+        show_meter(bank == BANK_SPACE ? space_weather[zone] : weather_names[zone], knob_night, now);
     }
     if (knob[1]) {
         /* friends, one per click, up to four */

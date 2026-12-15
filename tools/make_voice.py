@@ -15,7 +15,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "sounds" / "voice"
-BANKS = ["animals", "instruments", "drums", "vehicles", "songs", "sea", "space"]   # new banks go last: the older offsets never move
+BANKS = ["animals", "instruments", "drums", "vehicles", "songs", "sea", "space", "monsters"]   # new banks go last: the older offsets never move
 RATE = 8000
 TEMPO = 1.1          # spoken 10% faster (pitch kept): saves flash; lower rates cost the S and SH sounds
 FLOOR = 0.03         # a word starts where it rises above 3% of its peak (was 1%)

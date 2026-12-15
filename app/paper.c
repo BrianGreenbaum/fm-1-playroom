@@ -13,7 +13,7 @@ enum {
 };
 
 static const uint16_t paper_rgb[C_COUNT] = {
-    [C_BG] = RGB(246, 215, 167), [C_BGN] = RGB(59, 53, 97), [C_GR] = RGB(140, 192, 132), [C_GRN] = RGB(78, 107, 90),
+    [C_BG] = RGB(246, 215, 167), [C_BGN] = RGB(70, 64, 120), [C_GR] = RGB(140, 192, 132), [C_GRN] = RGB(78, 107, 90),
     [C_LIGHT] = RGB(255, 247, 234), [C_DARK] = RGB(58, 42, 34), [C_PINK] = RGB(242, 141, 166),
     [C_ORANGE] = RGB(232, 106, 51), [C_YELLOW] = RGB(247, 197, 72), [C_BLUE] = RGB(62, 142, 208),
     [C_RED] = RGB(217, 65, 65), [C_SH] = RGB(185, 143, 98), [C_SHN] = RGB(38, 32, 70),
@@ -76,7 +76,7 @@ static const uint8_t weather_rgb[WX_COUNT][9] = {
     {164, 178, 196,  100, 148, 112,  112, 118, 138},   /* rainy */
     {212, 220, 236,  248, 249, 252,  158, 166, 192},   /* snowy */
     {240, 146, 102,  112, 146,  98,  164,  90,  70},   /* sunset */
-    { 59,  53,  97,   78, 107,  90,   38,  32,  70},   /* night */
+    { 84,  78, 138,   96, 134, 110,   48,  42,  92},   /* night: a bright twilight blue, so everyone stays easy to see */
 };
 static float wx_w[WX_COUNT] = {1};
 static uint16_t day_bg, day_gr, day_sh;

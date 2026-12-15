@@ -11,6 +11,7 @@ enum { CARD_BANK, CARD_ITEM, CARD_SONG };
 #include "vehicles.c"
 #include "sea.c"
 #include "space.c"
+#include "monsters.c"
 
 static PLAT_POOL uint16_t previous_image[SCREEN_W * SCREEN_H];
 static PLAT_POOL uint16_t transfer_strip[SCREEN_W * STRIP_H];
@@ -172,8 +173,26 @@ static void effects(uint32_t now, float t)
         if (pa < 1.6f)
             offer_top("PARTY!", party_at, 1.6f, C_YELLOW, C_DARK, now);
     }
-    /* Weather in front of everyone: rain streaks and drifting snowflakes */
-    if (wx_w[WX_RAIN] > .1f) {
+    /* Weather in front of everyone: rain streaks and drifting snowflakes; in space, a meteor shower and star dust */
+    if (bank == BANK_SPACE && wx_w[WX_RAIN] > .1f) {
+        unsigned n = (unsigned)(7.0f * wx_w[WX_RAIN]);
+        for (unsigned i = 0; i < n; ++i) {
+            uint32_t h = (i + 1u) * 2654435761u;
+            float u = wrapf((float)now * (.0007f + (float)(h & 3u) * .0002f) + (float)(h >> 8 & 255u) * (1.0f / 256.0f), 1.0f);
+            float x = 260.0f - u * 300.0f + (float)(h % 120u), y = -20.0f + u * 200.0f + (float)(h >> 16 & 63u);
+            stroke(&screen, x, y, x + 22.0f, y - 14.0f, 3, (i & 1u) ? C_ORANGE : C_PINK);
+            star_shape(&screen, x, y, 6, 2.5f, 4, u, C_YELLOW, 0);
+        }
+    } else if (bank == BANK_SPACE && wx_w[WX_SNOW] > .1f) {
+        unsigned n = (unsigned)(24.0f * wx_w[WX_SNOW]);
+        for (unsigned i = 0; i < n; ++i) {
+            uint32_t h = (i + 1u) * 2246822519u;
+            float x = wrapf((float)(h % 240u) + (float)now * (.004f + (float)(h & 3u) * .002f), 240.0f);
+            float y = 10.0f + (float)(h >> 8 & 127u) * 1.5f + fm_sin_turns(t * .2f + (float)i * .13f) * 6.0f;
+            float r = 2.0f + 2.0f * (.5f + .5f * fm_sin_turns(t * 1.5f + (float)i * .37f));
+            star_shape(&screen, x, y, r, r * .4f, 4, 0, (i % 3u) ? C_LIGHT : C_PINK, 0);
+        }
+    } else if (wx_w[WX_RAIN] > .1f) {
         unsigned n = (unsigned)(34.0f * wx_w[WX_RAIN]);
         for (unsigned i = 0; i < n; ++i) {
             uint32_t h = (i + 1u) * 2654435761u;
@@ -182,7 +201,7 @@ static void effects(uint32_t now, float t)
             stroke(&screen, x, y, x - 3.0f, y + 12.0f, 2, C_LIGHT);
         }
     }
-    if (wx_w[WX_SNOW] > .1f) {
+    if (wx_w[WX_SNOW] > .1f && bank != BANK_SPACE) {
         unsigned n = (unsigned)(30.0f * wx_w[WX_SNOW]);
         for (unsigned i = 0; i < n; ++i) {
             uint32_t h = (i + 1u) * 2246822519u;
@@ -443,6 +462,10 @@ static Motion motion(uint32_t now, float t)
             m.rot -= .35f * fade * (.4f + .6f * k);
             m.lift += bounce_lift(a * .8f) * 1.6f;
             break;
+        case BANK_MONSTERS:                       /* a big stompy hop with a wiggle */
+            m.lift += bounce_lift(a * .9f) * 2.2f;
+            m.sq += fm_sin_turns(a * 5.0f) * .18f * fade;
+            break;
         case BANK_SPACE:                          /* floats up and twirls, as if there were no gravity */
             m.rot -= 12.566371f * ease * ((hit_count & 1u) ? 1.0f : -1.0f);   /* a whole turn on stage (it halves rot) */
             m.lift += bounce_lift(a * .5f) * 1.8f;
@@ -512,6 +535,10 @@ static void friends_layer(uint32_t now, const Pose *base)
             float k = sc * .8f;
             Xf x = xf(at[0], y - 50.0f * k, at[2] * .8f * (1.0f + sq), k * (1.0f - sq), 0);
             draw_vehicle(&x, idx, ps.mouth * .6f, base->t, &ps);
+        } else if (kind == SRC_MONSTER) {
+            float k = sc * .62f;
+            Xf x = xf(at[0], y - 60.0f * k, at[2] * .62f * (1.0f + sq), k * (1.0f - sq), 0);
+            draw_monster(&x, idx, ps.mouth * .6f, base->t, &ps);
         } else if (kind == SRC_SPACE) {
             float k = sc * .68f;
             Xf x = xf(at[0], y - 50.0f * k, at[2] * .68f * (1.0f + sq), k * (1.0f - sq), 0);
@@ -787,6 +814,34 @@ static void stage_sea(uint32_t now, float t)
         offer_top(sea_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
 }
 
+/* Monsters: the usual sky and grass, with spotty purple rocks and toadstools */
+static void stage_monsters(uint32_t now, float t)
+{
+    sky(now, 0);
+    ground(0);
+    Xf screen = xf(0, 0, 1, 1, 0);
+    int idx = items[BANK_MONSTERS];
+    float a = age_s(hit_at, now), any = a < 1.2f ? 1.0f - a / 1.2f : 0;
+    if (panel_keys) any = 1.0f;
+    paper_still = 1;
+    ellipse(&screen, 26, 196, 26, 16, C_PURPLE, 1);                                  /* a spotty rock */
+    circle(&screen, 18, 190, 4, C_PINK, 0);
+    circle(&screen, 32, 198, 3, C_PINK, 0);
+    rounded(&screen, 204, 180, 8, 20, 3, C_CREAM, 0);                                /* a toadstool */
+    ellipse(&screen, 208, 180, 20, 11, C_RED, 1);
+    circle(&screen, 202, 176, 3, C_LIGHT, 0);
+    circle(&screen, 214, 178, 3, C_LIGHT, 0);
+    paper_still = 0;
+    Motion m = motion(now, t);
+    Pose p = pose_now(now, t, &m);
+    float s = m.scale * .8f;
+    Xf body = xf(120 + m.dx - any * 6.0f, 150.0f - m.lift, s * (1.0f + m.sq) * m.flip, s * (1.0f - m.sq), m.rot * .5f);
+    draw_monster(&body, idx, any, t, &p);
+    friends_layer(now, &p);
+    if (a < .9f && !sleeping && !item_card_up(now))
+        offer_top(monster_words[idx], hit_at, .9f, C_LIGHT, C_DARK, now);
+}
+
 /* Outer space: deep blue all over, twinkling stars, a far-off Earth and a grey moon to stand on. */
 static void stage_space(uint32_t now, float t)
 {
@@ -806,6 +861,10 @@ static void stage_space(uint32_t now, float t)
     circle(&screen, 204, 36, 16, C_BLUE, 0);                                        /* Earth, far away */
     ellipse(&screen, 198, 30, 7, 5, C_GREEN, 0);
     ellipse(&screen, 210, 42, 5, 4, C_GREEN, 0);
+    if (wx_w[WX_SUN] > .5f)                                                         /* the sun, far off but bright */
+        star_shape(&screen, 36, 34, 22, 15, 10, t * .02f, C_YELLOW, 0);
+    else if (wx_w[WX_SUNSET] > .5f)                                                 /* sunset: it sinks behind the moon */
+        circle(&screen, 40, 200, 26, C_ORANGE, 0);
     paper_still = 0;
     rounded(&screen, -4, 204, 248, 44, 0, C_GREY, 0);                               /* the moon's ground */
     for (int i = 0; i < 4; ++i) {
@@ -978,6 +1037,7 @@ static void display_frame(void)
     case BANK_DRUMS: stage_drums(now, t); break;
     case BANK_SEA: stage_sea(now, t); break;
     case BANK_SPACE: stage_space(now, t); break;
+    case BANK_MONSTERS: stage_monsters(now, t); break;
     default: stage_vehicles(now, t); break;
     }
     effects(now, t);

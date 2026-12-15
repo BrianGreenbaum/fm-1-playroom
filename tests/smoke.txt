@@ -193,6 +193,54 @@ expect item 0
 wait 3000
 expect voices 0
 turn PRESET 1
+expect bank 6
+# Monsters: each one sounds on a key, and a held note lets go cleanly.
+wait 1500
+tapkey 7 100
+wait 50
+expect voices 1
+wait 200
+shot monster_0.png
+turn ALGO 1
+wait 1500
+tapkey 9 100
+wait 50
+expect voices 1
+wait 200
+shot monster_1.png
+turn ALGO 1
+wait 1500
+tapkey 11 100
+wait 50
+expect voices 1
+wait 200
+shot monster_2.png
+turn ALGO 1
+wait 1500
+tapkey 7 100
+wait 50
+expect voices 1
+wait 200
+shot monster_3.png
+turn ALGO 1
+wait 1500
+tapkey 9 100
+wait 50
+expect voices 1
+wait 200
+shot monster_4.png
+turn ALGO 1
+wait 1500
+tapkey 11 100
+wait 50
+expect voices 1
+wait 200
+shot monster_5.png
+turn ALGO 1
+expect item 0
+wait 3000
+expect voices 0
+turn PRESET 1
 expect bank 0
 # Knobs: weather, friends, silly, echo.
 # K2 friends: one more per click, up to four, each a beat behind.
