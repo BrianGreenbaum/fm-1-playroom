@@ -17,6 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "sounds" / "voice"
 BANKS = ["animals", "instruments", "drums", "vehicles", "songs", "sea"]   # new banks go last: the older offsets never move
 RATE = 8000
+TEMPO = 1.1          # spoken 10% faster (pitch kept): saves flash; lower rates cost the S and SH sounds
+FLOOR = 0.03         # a word starts where it rises above 3% of its peak (was 1%)
+TAIL_FLOOR = 0.01    # and ends below 1%: a soft last P, K or SH ("sheep", "chick", "fish") stays
+MAX_GAP = 0.08       # pauses inside a name (between words) shortened to this many seconds
 STEPS = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
          107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
          876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
@@ -33,8 +37,9 @@ def decode(path, rate, filters=None):
 
 
 def resample(x, rate_in, rate_out):
+    af = "highpass=f=110,lowpass=f=3700" + (f",atempo={TEMPO}" if TEMPO != 1 else "")
     p = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "f32le", "-ar", str(rate_in), "-ac", "1", "-i", "-",
-                        "-af", "highpass=f=110,lowpass=f=3700", "-ar", str(rate_out), "-f", "f32le", "-"],
+                        "-af", af, "-ar", str(rate_out), "-f", "f32le", "-"],
                        input=x.astype(np.float32).tobytes(), capture_output=True, check=True)
     return np.frombuffer(p.stdout, np.float32)
 
@@ -55,11 +60,24 @@ def trim(x, sr):
         nxt = [j for j in range(hi + 1, min(len(rms), hi + gap + 1)) if loud[j]]
         if not nxt: break
         hi = nxt[0]
-    while lo > 0 and rms[lo - 1] > rms.max() * 0.01: lo -= 1
-    while hi + 1 < len(rms) and rms[hi + 1] > rms.max() * 0.01: hi += 1
-    a = max(0, lo * hop - int(sr * .015))
-    b = min(len(x), (hi + 1) * hop + int(sr * .04))
+    while lo > 0 and rms[lo - 1] > rms.max() * FLOOR: lo -= 1
+    while hi + 1 < len(rms) and rms[hi + 1] > rms.max() * TAIL_FLOOR: hi += 1
+    a = max(0, lo * hop - int(sr * .01))
+    b = min(len(x), (hi + 1) * hop + int(sr * .03))
     y = x[a:b].copy()
+    # shorten the silent runs between words to MAX_GAP, joined with a 5 ms crossfade
+    quiet = rms[lo:hi + 1] < rms.max() * FLOOR       # near silence only: a soft S or F stays
+    keep, xf, i = [], int(sr * .005), 0
+    while i < len(quiet):
+        j = i
+        while j < len(quiet) and quiet[j] == quiet[i]: j += 1
+        if quiet[i] and i > 0 and j < len(quiet) and (j - i) * hop > MAX_GAP * sr:   # inside the name only
+            keep.append((i * hop + int(MAX_GAP * sr / 2) + lo * hop - a, j * hop - int(MAX_GAP * sr / 2) + lo * hop - a))
+        i = j
+    for s0, e0 in reversed(keep):
+        fade = np.linspace(1, 0, xf)
+        y[s0 - xf:s0] = y[s0 - xf:s0] * fade + y[e0 - xf:e0] * (1 - fade)
+        y = np.concatenate([y[:s0], y[e0:]])
     fi, fo = int(sr * .004), int(sr * .03)
     y[:fi] *= np.linspace(0, 1, fi)
     y[-fo:] *= np.linspace(1, 0, fo)
