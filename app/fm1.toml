@@ -27,3 +27,5 @@ audio_aside = true
 font_trim = true
 font_pack = true
 boot_pack = true
+app_end = 0xCC000              # the bigger app slot (fm1-base): [0x4000, 0xCC000), app.bin up to 815,036 B (was 581,564);
+                               # the store's pairs at 0xCC000 and 0xDC000 (app.h) sit right above it, nothing moves
