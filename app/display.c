@@ -192,6 +192,30 @@ static void effects(uint32_t now, float t)
             float r = 2.0f + 2.0f * (.5f + .5f * fm_sin_turns(t * 1.5f + (float)i * .37f));
             star_shape(&screen, x, y, r, r * .4f, 4, 0, (i % 3u) ? C_LIGHT : C_PINK, 0);
         }
+    } else if (bank == BANK_SEA && wx_w[WX_RAIN] > .1f) {           /* under the sea, rain is a stream of bubbles */
+        unsigned n = (unsigned)(26.0f * wx_w[WX_RAIN]);
+        for (unsigned i = 0; i < n; ++i) {
+            uint32_t h = (i + 1u) * 2654435761u;
+            float y = 240.0f - wrapf((float)(h >> 8 & 255u) + (float)now * (.05f + (float)(h & 3u) * .015f), 250.0f);
+            float x = (float)(h % 240u) + fm_sin_turns(t * .6f + (float)i * .23f) * 6.0f;
+            float r = 4.0f + (float)(h >> 4 & 3u) * 1.6f;
+            circle(&screen, x, y, r, C_LIGHT, 0);
+            circle(&screen, x, y, r - 1.6f, C_SEAL, 0);
+            circle(&screen, x - r * .35f, y - r * .35f, r * .25f + .6f, C_LIGHT, 0);
+        }
+    } else if (bank == BANK_SEA && wx_w[WX_SNOW] > .1f) {           /* and snow is a glittery drift of sparkles */
+        unsigned n = (unsigned)(26.0f * wx_w[WX_SNOW]);
+        static const uint8_t glints[4] = {C_LIGHT, C_YELLOW, C_LIGHT, C_PINK};
+        for (unsigned i = 0; i < n; ++i) {
+            uint32_t h = (i + 1u) * 2246822519u;
+            float x = wrapf((float)(h % 240u) + (float)now * (.003f + (float)(h & 3u) * .0015f) + fm_sin_turns(t * .15f + (float)i * .19f) * 10.0f, 240.0f);
+            float y = 20.0f + wrapf((float)(h >> 8 & 255u) + (float)now * .006f, 190.0f);
+            float r = 1.5f + 2.5f * (.5f + .5f * fm_sin_turns(t * 1.2f + (float)i * .37f));
+            if (i % 3u)
+                star_shape(&screen, x, y, r + 2.0f, (r + 2.0f) * .4f, 4, 0, glints[i & 3u], 0);
+            else
+                circle(&screen, x, y, 1.5f, C_LIGHT, 0);
+        }
     } else if (wx_w[WX_RAIN] > .1f) {
         unsigned n = (unsigned)(34.0f * wx_w[WX_RAIN]);
         for (unsigned i = 0; i < n; ++i) {
@@ -201,7 +225,7 @@ static void effects(uint32_t now, float t)
             stroke(&screen, x, y, x - 3.0f, y + 12.0f, 2, C_LIGHT);
         }
     }
-    if (wx_w[WX_SNOW] > .1f && bank != BANK_SPACE) {
+    if (wx_w[WX_SNOW] > .1f && bank != BANK_SPACE && bank != BANK_SEA) {
         unsigned n = (unsigned)(30.0f * wx_w[WX_SNOW]);
         for (unsigned i = 0; i < n; ++i) {
             uint32_t h = (i + 1u) * 2246822519u;
@@ -257,7 +281,7 @@ static void effects(uint32_t now, float t)
             float r = 6.0f + (float)(i % 3u) * 3.0f;
             if (po < 1.2f || (i & 1u)) {
                 circle(&screen, x, y, r, C_LIGHT, 0);
-                circle(&screen, x, y, r - 2.5f, night_mode ? C_BG : C_SKY2, 0);
+                circle(&screen, x, y, r - 2.5f, bank == BANK_SEA ? C_SEAL : night_mode ? C_BG : C_SKY2, 0);
                 circle(&screen, x - r * .35f, y - r * .35f, 2, C_LIGHT, 0);
             }
         }
@@ -484,7 +508,10 @@ static Motion motion(uint32_t now, float t)
     if (!sleeping && a > 1.0f) {
         float hop = t - 2.8f * fm_floorf(t / 2.8f);
         m.lift += bounce_lift(hop) * .35f * wx_w[WX_SUN];
-        m.dx += jitter(paper_step * 17u) * 3.0f * wx_w[WX_SNOW];
+        if (bank == BANK_SEA)                     /* nobody shivers under the sea: they drift with the sparkles */
+            m.dx += fm_sin_turns(t * .15f) * 4.0f * wx_w[WX_SNOW];
+        else
+            m.dx += jitter(paper_step * 17u) * 3.0f * wx_w[WX_SNOW];
         m.sq += .03f * fm_sin_turns(t * .2f) * wx_w[WX_NIGHT];
     }
     m.scale = size * (.4f + .6f * in);
@@ -770,18 +797,36 @@ static void stage_vehicles(uint32_t now, float t)
 /* Under the sea: the sky stays up top, the sea fills the rest, with sand, swaying weed and rising bubbles. */
 static void stage_sea(uint32_t now, float t)
 {
-    sky(now, 0);
+    /* Under the sea the weather knob changes the water, not the sky: sunbeams reach down from the surface,
+       a stream of bubbles, drifting sparkles, a warm sunset glow, or the deep sea with little glowing lights. */
     Xf screen = xf(0, 0, 1, 1, 0);
     int idx = items[BANK_SEA];
     float a = age_s(hit_at, now), any = a < 1.2f ? 1.0f - a / 1.2f : 0;
     if (panel_keys) any = 1.0f;
     float scroll = wrapf((float)now * .02f, 40.0f);
     paper_still = 1;
-    rounded(&screen, -4, 72, 248, 176, 0, C_BLUE, 0);
+    rounded(&screen, -4, -4, 248, 252, 0, C_SEA, 0);
+    if (wx_w[WX_SUN] > .5f || wx_w[WX_SUNSET] > .5f) {                             /* shafts of light from the surface */
+        float lean = wx_w[WX_SUNSET] > .5f ? 46.0f : 22.0f;
+        static const float at[4] = {30, 96, 150, 204}, wide[4] = {9, 13, 8, 11};
+        for (int i = 0; i < 4; ++i) {
+            float sway = fm_sin_turns(t * .07f + (float)i * .3f) * 5.0f;
+            float x = at[i] + sway, w = wide[i];
+            float shaft[8] = {x - w, 8, x + w, 8, x + w * 1.6f + lean, 206, x - w * .4f + lean, 206};
+            poly(&screen, shaft, 4, C_SEAL, 0);
+        }
+    }
+    rounded(&screen, -4, -4, 248, 18, 0, C_SEAL, 0);                               /* the shiny underside of the surface */
+    if (wx_w[WX_SUN] > .5f)                                                         /* the sun, wobbly through the water */
+        ellipse(&screen, 186, 10, 22, 8, C_YELLOW, 0);
+    else if (wx_w[WX_SUNSET] > .5f)
+        ellipse(&screen, 186, 10, 26, 8, C_ORANGE, 0);
+    else if (night_mode)                                                            /* the moon, wobbly through the water */
+        ellipse(&screen, 186, 10, 14, 6, C_CREAM, 0);
     rounded(&screen, -4, 206, 248, 40, 0, C_TAN, 0);
     paper_still = 0;
     for (int i = -1; i < 7; ++i)
-        circle(&screen, (float)i * 40.0f + scroll, 73, 11, C_BLUE, 0);           /* the waves on top */
+        circle(&screen, (float)i * 40.0f + scroll, 14, 9, C_SEAL, 0);             /* ripples on the surface */
     for (int w = 0; w < 4; ++w) {                                                  /* seaweed sways */
         static const float at[4] = {18, 64, 186, 226};
         float x = at[w], y = 212.0f;
@@ -792,6 +837,18 @@ static void stage_sea(uint32_t now, float t)
             y = y1;
         }
     }
+    if (night_mode)                                                                 /* deep sea: little lights that glow and fade */
+        for (unsigned i = 0; i < 14u; ++i) {
+            uint32_t h = (i + 3u) * 2654435761u;
+            float glow = .5f + .5f * fm_sin_turns(t * (.25f + (float)(h & 3u) * .08f) + (float)i * .37f);
+            float x = 10.0f + (float)(h % 220u) + fm_sin_turns(t * .05f + (float)i * .2f) * 8.0f;
+            float y = 24.0f + (float)((h >> 8) % 170u) + fm_sin_turns(t * .07f + (float)i * .3f) * 6.0f;
+            static const uint8_t lights[4] = {C_YELLOW, C_LIGHT, C_PINK, C_GREEN};
+            if (glow > .3f) {
+                circle(&screen, x, y, 3.0f + 4.0f * glow, C_SEAL, 0);
+                circle(&screen, x, y, 1.5f + 2.0f * glow, lights[i & 3u], 0);
+            }
+        }
     unsigned rising = 3u + (unsigned)(any * 6.0f) + (unsigned)(knob_silly > 25 ? 4u : 0u);   /* bubbles, more while it plays */
     for (unsigned i = 0; i < rising; ++i) {
         uint32_t h = (i + 1u) * 2654435761u;
@@ -800,7 +857,7 @@ static void stage_sea(uint32_t now, float t)
         float x = 20.0f + (float)(h % 200u) + fm_sin_turns(t * .5f + (float)i * .21f) * 5.0f;
         float r = 3.0f + (float)(h >> 4 & 3u);
         circle(&screen, x, y, r, C_LIGHT, 0);
-        circle(&screen, x, y, r * .6f, C_BLUE, 0);
+        circle(&screen, x, y, r * .6f, C_SEA, 0);
     }
     Motion m = motion(now, t);
     Pose p = pose_now(now, t, &m);

@@ -422,7 +422,8 @@ static void panel_input(void)
         int zone = clamp(((int)knob_night - 10 + 10) / 20 + (knob[0] > 0 ? 1 : -1), 0, 4);
         knob_night = (uint8_t)(10 + zone * 20);
         static const char *const space_weather[5] = {"SUNNY", "METEORS", "STARDUST", "SUNSET", "NIGHT"};
-        show_meter(bank == BANK_SPACE ? space_weather[zone] : weather_names[zone], knob_night, now);
+        static const char *const sea_weather[5] = {"SUNBEAMS", "BUBBLES", "SPARKLES", "SUNSET", "DEEP SEA"};
+        show_meter(bank == BANK_SPACE ? space_weather[zone] : bank == BANK_SEA ? sea_weather[zone] : weather_names[zone], knob_night, now);
     }
     if (knob[1]) {
         /* friends, one per click, up to four */

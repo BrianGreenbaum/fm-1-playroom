@@ -174,6 +174,7 @@ static int song_source_kind, song_source_idx;
 /* Weather ambience & silly FX state. */
 static uint32_t ambience_hold;          /* samples of rain or crickets left after the last note */
 static int amb_space;                   /* the last note was in Outer space: no rain patter or crickets on the moon */
+static int amb_sea;                     /* the last note was Under the sea: rain is bubble bloops, and no crickets */
 static float amb_env, rain_lp, rain_lp2, drip_amp, drip_phase, drip_freq, cricket_t;
 static float trem_phase, wah_phase, wah_lp_l, wah_bp_l, wah_lp_r, wah_bp_r;
 
@@ -624,6 +625,7 @@ void sound_note_on(int owner, int kind, int idx, int note, float velocity, int c
     e->song = owner == SONG_OWNER;
     ++note_serial;
     amb_space = kind == SRC_SPACE;
+    amb_sea = kind == SRC_SEA;
     ambience_hold = (uint32_t)(8.0f / INV_RATE);   /* the weather sounds for a while after playing, then rests */
 }
 
@@ -2693,21 +2695,21 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
                 float nz = frand();
                 rain_lp += .45f * (nz - rain_lp);
                 rain_lp2 += .04f * (rain_lp - rain_lp2);
-                float hiss = (rain_lp - rain_lp2) * .035f;
-                if (drip_amp < .002f && (noise_seed & 4095u) < 1u) {
+                float hiss = amb_sea ? 0.0f : (rain_lp - rain_lp2) * .035f;   /* underwater: no hiss, only bloops */
+                if (drip_amp < .002f && (noise_seed & (amb_sea ? 2047u : 4095u)) < 1u) {
                     drip_amp = .05f;
-                    drip_freq = 900.0f + (float)(noise_seed >> 20) * 1.4f;
+                    drip_freq = amb_sea ? 260.0f + (float)(noise_seed >> 20) * .5f : 900.0f + (float)(noise_seed >> 20) * 1.4f;
                 }
                 drip_phase += drip_freq * INV_RATE;
                 if (drip_phase >= 1.0f) drip_phase -= 1.0f;
-                drip_freq *= 1.00012f;
+                drip_freq *= amb_sea ? 1.00006f : 1.00012f;   /* a bubble's bloop rises */
                 float drip = fast_sin_turns_i(drip_phase) * drip_amp;
                 drip_amp *= .9985f;
                 float amb = (hiss + drip) * wx[WX_RAIN] * amb_env;
                 yl += amb;
                 if (st) yr += amb;
             }
-            if (wx[WX_NIGHT] > 0.0f) {
+            if (wx[WX_NIGHT] > 0.0f && !amb_sea) {
                 cricket_t += INV_RATE;
                 if (cricket_t >= 1.4f) cricket_t -= 1.4f;
                 float c = 0.0f;
