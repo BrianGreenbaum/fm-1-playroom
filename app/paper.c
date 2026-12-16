@@ -9,6 +9,7 @@
 enum {
     C_BG, C_BGN, C_GR, C_GRN, C_LIGHT, C_DARK, C_PINK, C_ORANGE, C_YELLOW, C_BLUE, C_RED, C_SH, C_SHN,
     C_BROWN, C_TAN, C_GREY, C_DGREY, C_PIGPINK, C_GOLD, C_GREEN, C_DGREEN, C_CREAM, C_PURPLE, C_SKY2, C_WOOD,
+    C_SEA, C_SEAL,   /* Under the sea: the water and its lighter shafts, both follow the weather */
     C_COUNT
 };
 
@@ -78,8 +79,16 @@ static const uint8_t weather_rgb[WX_COUNT][9] = {
     {240, 146, 102,  112, 146,  98,  164,  90,  70},   /* sunset */
     { 84,  78, 138,   96, 134, 110,   48,  42,  92},   /* night: a bright twilight blue, so everyone stays easy to see */
 };
+/* Under the sea the same knob tints the water: water rgb, light-shaft rgb (sunbeams, bubbles, sparkles, sunset, deep sea) */
+static const uint8_t sea_rgb[WX_COUNT][6] = {
+    { 66, 170, 214,  150, 218, 236},   /* sunbeams: bright turquoise, pale shafts of sun */
+    { 56, 136, 200,   92, 168, 222},   /* bubbles */
+    { 84, 146, 206,  136, 184, 232},   /* sparkles: a cool, clear blue */
+    { 96, 126, 192,  226, 168, 168},   /* sunset: warm pink-orange light reaching down */
+    { 44,  70, 142,   64,  96, 168},   /* deep sea: deep blue but not black, so everyone stays easy to see */
+};
 static float wx_w[WX_COUNT] = {1};
-static uint16_t day_bg, day_gr, day_sh;
+static uint16_t day_bg, day_gr, day_sh, day_sea, day_seal;
 
 static void set_daylight(int knob)
 {
@@ -96,6 +105,12 @@ static void set_daylight(int knob)
     day_bg = swap16(RGB((uint8_t)(c[0] + .5f), (uint8_t)(c[1] + .5f), (uint8_t)(c[2] + .5f)));
     day_gr = swap16(RGB((uint8_t)(c[3] + .5f), (uint8_t)(c[4] + .5f), (uint8_t)(c[5] + .5f)));
     day_sh = swap16(RGB((uint8_t)(c[6] + .5f), (uint8_t)(c[7] + .5f), (uint8_t)(c[8] + .5f)));
+    float w[6] = {0};
+    for (unsigned i = 0; i < WX_COUNT; ++i)
+        for (unsigned k = 0; k < 6; ++k)
+            w[k] += (float)sea_rgb[i][k] * wx_w[i];
+    day_sea = swap16(RGB((uint8_t)(w[0] + .5f), (uint8_t)(w[1] + .5f), (uint8_t)(w[2] + .5f)));
+    day_seal = swap16(RGB((uint8_t)(w[3] + .5f), (uint8_t)(w[4] + .5f), (uint8_t)(w[5] + .5f)));
     night_mode = wx_w[WX_NIGHT] > .5f;
 }
 
@@ -104,6 +119,8 @@ static uint16_t ink(int color)
     if (color == C_BG) return day_bg;
     if (color == C_GR) return day_gr;
     if (color == C_SH) return day_sh;
+    if (color == C_SEA) return day_sea;
+    if (color == C_SEAL) return day_seal;
     return ink_swapped[color];
 }
 
