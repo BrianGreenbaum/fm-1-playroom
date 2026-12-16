@@ -175,8 +175,7 @@ static int song_source_kind, song_source_idx;
 static uint32_t ambience_hold;          /* samples of rain or crickets left after the last note */
 static int amb_space;                   /* the last note was in Outer space: no rain patter or crickets on the moon */
 static float amb_env, rain_lp, rain_lp2, drip_amp, drip_phase, drip_freq, cricket_t;
-static float trem_phase, crush_hold_l, crush_hold_r, wah_phase, wah_lp_l, wah_bp_l, wah_lp_r, wah_bp_r, ring_phase;
-static unsigned crush_count;
+static float trem_phase, wah_phase, wah_lp_l, wah_bp_l, wah_lp_r, wah_bp_r;
 
 /* Engine diagnostics. */
 volatile uint32_t cpu_load, cpu_peak;
@@ -2389,18 +2388,24 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
     sound_midi();
     song_tick(frames);
 
-    vib_phase += (float)frames * INV_RATE * 5.0f;
+    /* Silly stays in tune: every trick lands on the note that was played, or on its octave or fifth.
+         >0   a slide-whistle scoop up into each note (up to a fifth) and a gentle tuned vibrato (<= 30 cents)
+         >25  a bouncy tremolo in eighth-note time (it gets choppier, like a toy robot, past 75)
+         >40  a wah that opens and closes
+         >50  notes yodel: they hop up an octave and back on the beat
+         >75  the hop becomes a little arpeggio: note, octave, fifth, octave
+       The old fuzz, ring modulator and bit crusher made noise that wasn't any note, so they are gone. */
+    vib_phase += (float)frames * INV_RATE * 6.0f;
     if (vib_phase >= 1.0f)
         vib_phase -= 1.0f;
     float silly = (float)knob_silly * .01f;
-    float vib = silly > 0.0f ? fm_exp2f(fast_sin_turns_i(vib_phase) * silly * .2f) : 1.0f;
-    float trem_depth = silly > .25f ? (silly - .25f) * .75f : 0.0f;
-    float wah = silly > .4f ? fm_minf(1.0f, (silly - .4f) * 3.0f) : 0.0f;
-    float fuzz = silly > .5f ? 1.0f + (silly - .5f) * 16.0f : 0.0f;
-    float ring = silly > .8f ? (silly - .8f) * 5.0f : 0.0f;
-    unsigned crush = knob_silly > 60 ? 1u + (unsigned)(knob_silly - 60) / 8u : 1u;
-    float steps = knob_silly > 60 ? 64.0f - (float)(knob_silly - 60) * .8f : 0.0f;
-    float inv_steps = steps > 0.0f ? 1.0f / steps : 0.0f;
+    float vib = silly > 0.0f ? fm_exp2f(fast_sin_turns_i(vib_phase) * silly * .025f) : 1.0f;
+    float trem_depth = silly > .25f ? (silly - .25f) * .6f : 0.0f;
+    float trem_makeup = 1.0f / (1.0f - trem_depth * .5f);         /* keeps the average level steady */
+    float trem_sq = silly > .75f ? (silly - .75f) * 24.0f : 0.0f;   /* 0..6: how square the chop gets */
+    float wah = silly > .4f ? fm_minf(1.0f, (silly - .4f) * 2.5f) * .8f : 0.0f;
+    float scoop = -silly * (7.0f / 12.0f);                          /* octaves below the note it starts */
+    int hop = knob_silly > 75 ? 2 : knob_silly > 50 ? 1 : 0;
 
     float wx[WX_COUNT];
     weather_weights(knob_night, wx);
@@ -2423,8 +2428,15 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
         if (!voices[i].on)
             continue;
         float vv = vib;
-        if (knob_silly)
-            vv *= fm_exp2f(-(float)knob_silly * .08f * fm_expf(-voices[i].t * 12.0f) * (1.0f / 12.0f));
+        if (knob_silly) {
+            float t = voices[i].t, oct = scoop * fm_expf(-t * 14.0f);
+            if (hop && voices[i].kind != SRC_DRUM) {
+                /* eighth notes at 120 bpm; the first one is always the note itself */
+                static const float hops[2][4] = {{0.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 7.0f / 12.0f, 1.0f}};
+                oct += hops[hop - 1][(unsigned)(t * 4.0f) & 3u];
+            }
+            vv *= fm_exp2f(oct);
+        }
         voices[i].block_vib = vv;
         if (i & 1u) any_odd = 1;
         else any_even = 1;
@@ -2520,9 +2532,12 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
         }
 
         if (trem_depth > 0.0f) {
-            if ((n & 15u) == 0u)
-                trem_g = 1.0f - trem_depth * (.5f + .5f * fast_sin_turns_i(trem_phase));
-            trem_phase += 6.5f * INV_RATE;
+            if ((n & 15u) == 0u) {
+                float w = fast_sin_turns_i(trem_phase) * (1.0f + trem_sq);
+                w = w > 1.0f ? 1.0f : w < -1.0f ? -1.0f : w;
+                trem_g = (1.0f - trem_depth * (.5f + .5f * w)) * trem_makeup;
+            }
+            trem_phase += 4.0f * INV_RATE;
             if (trem_phase >= 1.0f) trem_phase -= 1.0f;
             xl *= trem_g;
             if (st) xr *= trem_g;
@@ -2535,39 +2550,14 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
             wah_lp_l += wah_F * wah_bp_l;
             float hp_l = xl - wah_lp_l - .22f * wah_bp_l;
             wah_bp_l += wah_F * hp_l;
-            xl += (wah_bp_l * 1.4f - xl) * wah;
+            xl += (wah_bp_l * .5f - xl) * wah;   /* .5 ~ 2.3x at the resonance (1/.22) */
             if (st) {
                 wah_lp_r += wah_F * wah_bp_r;
                 float hp_r = xr - wah_lp_r - .22f * wah_bp_r;
                 wah_bp_r += wah_F * hp_r;
-                xr += (wah_bp_r * 1.4f - xr) * wah;
+                xr += (wah_bp_r * .5f - xr) * wah;
             }
         }
-        if (fuzz > 0.0f) {
-            float dl = xl * fuzz;
-            xl = dl / (1.0f + fm_fabsf(dl)) * .35f;
-            if (st) {
-                float dr = xr * fuzz;
-                xr = dr / (1.0f + fm_fabsf(dr)) * .35f;
-            }
-        }
-        if (ring > 0.0f) {
-            ring_phase += 190.0f * INV_RATE;
-            if (ring_phase >= 1.0f) ring_phase -= 1.0f;
-            float rm = 1.0f - ring + ring * fast_sin_turns_i(ring_phase) * 1.6f;
-            xl *= rm;
-            if (st) xr *= rm;
-        }
-        if (crush > 1u) {
-            if (++crush_count >= crush) {
-                crush_count = 0;
-                crush_hold_l = fm_floorf(xl * steps + .5f) * inv_steps;
-                if (st) crush_hold_r = fm_floorf(xr * steps + .5f) * inv_steps;
-            }
-            xl = crush_hold_l;
-            if (st) xr = crush_hold_r;
-        }
-
         if (any_toys) {
             float toy = 0.0f;
             for (unsigned j = 0; j < TOY_COUNT; ++j)
