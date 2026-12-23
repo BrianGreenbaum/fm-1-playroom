@@ -5,7 +5,7 @@
   "author": "Brian Greenbaum",
   "license": "MIT",
   "tagline": "A toy box of animals, instruments, drums, vehicles, sea creatures and songs",
-  "description": "A kid-friendly FM-1 firmware across five banks: 16 animals, 12 instruments, 8 drum kits, 9 vehicles and 6 sea creatures. Every key makes a paper cut-out character bounce and sing, PLAY sings 12 public-domain songs while key lights teach the tune, and every button is a toy sound. Nothing can be saved or broken.",
+  "description": "A kid-friendly FM-1 firmware across seven banks: 16 animals, 12 instruments, 8 drum kits, 9 vehicles, 6 sea creatures, 6 space friends and 6 monsters. Every key makes a paper cut-out character bounce and sing, PLAY sings 12 public-domain songs while key lights teach the tune, Copycat is a game of follow the notes, and every button is a toy sound. Nothing can be saved or broken.",
   "tags": ["synth"],
   "install": "https://fm-1-playroom.vercel.app/install/",
   "site": "https://fm-1-playroom.vercel.app/",

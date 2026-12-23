@@ -30,6 +30,14 @@ static uint32_t mash_times[MASH_COUNT];
 static unsigned mash_cursor;
 static int sleeping, deep_sleep, was_playing;
 static uint32_t fx_at[TOY_KINDS];
+#define HOLD_MS 700u
+static uint32_t rec_down_at, seq_down_at;      /* REC and SEQ do something else when held; 0 once that has happened */
+
+/* Light runs out along the keys from every note you play. */
+#define RIPPLES 4u
+#define RIPPLE_MS 34u
+static struct { uint32_t at; uint8_t key; } ripples[RIPPLES];
+static unsigned ripple_cursor;
 static uint32_t previous_lights = UINT32_MAX, previous_keys = UINT32_MAX, previous_mid = UINT32_MAX, previous_dim = UINT32_MAX;
 
 static int wrap(int value, int step, int count) { return ((value + step) % count + count) % count; }
@@ -47,6 +55,10 @@ static void current_source(int *kind, int *idx)
     default: *kind = SRC_VEHICLE; *idx = item; break;
     }
 }
+
+void app_say(const char *a, const char *b);
+static void toy_visual(int kind, uint32_t now);
+static void start_party(uint32_t now);
 
 #include "display.c"
 
@@ -82,6 +94,11 @@ void app_init(void)
     memset(mash_times, 0, sizeof mash_times);
     memset(fx_at, 0, sizeof fx_at);
     party_at = wake_at = nap_at = 0;
+    rec_down_at = seq_down_at = 0;
+    memset(ripples, 0, sizeof ripples);
+    ripple_cursor = 0;
+    cc_state = CC_OFF;
+    cc_lit = 0;
     sound_reset();
     plat_cpu2_set(1);
 }
@@ -112,15 +129,25 @@ static void wake_up(uint32_t now)
     frame_pending = 1;
 }
 
-static void fall_asleep(uint32_t now)
+/* The song, My tune and Copycat take turns: starting one stops the others. */
+static void stop_shows(void)
 {
-    sleeping = 1;
-    nap_at = now;   /* the nap is silent: Zz on screen only */
-    plat_backlight(8);
+    copycat_stop();
     uint32_t lock = plat_lock();
     if (song_playing)
         song_stop();
+    if (tune_playing)
+        tune_stop();
     plat_unlock(lock);
+    was_playing = 0;
+}
+
+static void fall_asleep(uint32_t now)
+{
+    stop_shows();
+    sleeping = 1;
+    nap_at = now;   /* the nap is silent: Zz on screen only */
+    plat_backlight(8);
     frame_pending = 1;
 }
 
@@ -180,9 +207,14 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
         sound_note_on(CHORD_OWNER + (int)key, kind, idx, note + 12 * octave + third, v * .7f * friends_norm(), 0);
         sound_note_on(CHORD_OWNER + 30 + (int)key, kind, idx, note + 12 * octave + fifth, v * .7f * friends_norm(), 0);
     }
+    if (cc_state == CC_OFF)
+        tune_note_on((int)key, note + 12 * octave, v);
     int playing = song_playing;
     plat_unlock(lock);
     hit_key(key, now);
+    ripples[ripple_cursor++ % RIPPLES].at = now ? now : 1u;
+    ripples[(ripple_cursor - 1u) % RIPPLES].key = (uint8_t)key;
+    copycat_key(key, now);
     song_card_at = 0;                 /* playing brings you back to your sound */
     if (teach_on && !playing) {
         const Song *s = &songs[song];
@@ -202,7 +234,7 @@ static void key_down(unsigned key, unsigned velocity, uint32_t now)
     unsigned recent = 0;
     for (unsigned i = 0; i < MASH_COUNT; ++i)
         recent += mash_times[i] && now - mash_times[i] < MASH_WINDOW_MS;
-    if (recent >= MASH_COUNT && now - party_at > PARTY_MS) {
+    if (cc_state == CC_OFF && recent >= MASH_COUNT && now - party_at > PARTY_MS) {
         start_party(now);
         memset(mash_times, 0, sizeof mash_times);
     }
@@ -269,6 +301,7 @@ static void follow_sound(void)
     uint32_t lock = plat_lock();
     if (song_playing)
         song_set_source(kind, idx);
+    tune_set_source(kind, idx);
     plat_unlock(lock);
 }
 
@@ -286,6 +319,7 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
     uint32_t lock = plat_lock();
     int playing = song_playing;
     unsigned pos = song_pos, index = song_index;
+    uint32_t replay = tune_playing ? tune_lit : 0;
     plat_unlock(lock);
     if (sleeping) {
         unsigned at = (now / 160u) % (2u * NKEYS - 2u);
@@ -298,6 +332,12 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
             seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
             if (seed & 1u) lit |= 1u << i;
         }
+    } else if (cc_state != CC_OFF) {
+        lit |= cc_lit;
+        mid = cc_state == CC_TURN ? copycat_pad_mask() : 0;   /* only the keys that count glow */
+        dim = 0;
+    } else if (replay) {
+        lit |= replay;
     } else if (playing) {
         const Song *s = &songs[index];
         int now_key = song_note(s, pos) - 53, next_key = song_note(s, pos + 1u) - 53;
@@ -312,12 +352,23 @@ static void update_lights(uint32_t now, uint32_t buttons, uint32_t keys)
     } else if (bank == BANK_DRUMS && items[BANK_DRUMS] != KIT_STEEL) {
         mid |= DRUM_KEYS;                 /* only the drum keys glow; the rest are dark and silent */
         dim = 0;
+    } else {
+        for (unsigned i = 0; i < RIPPLES; ++i) {
+            unsigned reach = (now - ripples[i].at) / RIPPLE_MS;
+            if (!ripples[i].at || reach < 1u || reach > 8u)
+                continue;
+            uint32_t ring = (1u << ripples[i].key) << reach | (1u << ripples[i].key) >> reach;
+            if (reach <= 4u)
+                lit |= ring & all_keys;
+            else
+                mid |= ring & all_keys;
+        }
     }
     uint32_t toys_lit = buttons & ~(1u << B_PLAY);
     if (octave < 0) toys_lit |= 1u << B_OCTDN;      /* a lit OCT button says the keys are shifted */
     if (octave > 0) toys_lit |= 1u << B_OCTUP;
     if (chord_mode) toys_lit |= 1u << B_ARP;        /* a lit ARP says chords are on */
-    if (teach_on) toys_lit |= 1u << B_REC;          /* a lit REC says you're playing along */
+    if (teach_on || cc_state != CC_OFF) toys_lit |= 1u << B_REC;          /* a lit REC says you're playing along */
     uint32_t button_dim = (((1u << NB) - 1u) & ~(1u << B_PLAY)) | LED_PLAY_GREEN;
     if (sleeping)
         button_dim = 0;
@@ -357,6 +408,46 @@ static void load_check(uint32_t buttons, uint32_t now)
         both_oct_at = 1u;             /* once per hold */
         frame_pending = 1;
     }
+}
+
+static void toggle_play_along(uint32_t now)
+{
+    if (cc_state != CC_OFF) {
+        copycat_stop();
+        show_card("BYE BYE!", CARD_ITEM, now);
+        return;
+    }
+    teach_on = !teach_on;
+    teach_pos = 0;
+    select_at = 0;
+    song_card_at = 0;
+    show_card(teach_on ? "PLAY ALONG" : "PLAY ALONG OFF", CARD_ITEM, now);
+    app_say(teach_on ? "PLAY ALONG" : "PLAY ALONG OFF", songs[song].name);
+    frame_pending = 1;
+}
+
+static void start_copycat(uint32_t now)
+{
+    wake_up(now);
+    stop_shows();
+    teach_on = 0;
+    select_at = song_card_at = 0;
+    copycat_start(now);
+}
+
+static void play_my_tune(uint32_t now)
+{
+    int kind, idx;
+    current_source(&kind, &idx);
+    wake_up(now);
+    stop_shows();
+    uint32_t lock = plat_lock();
+    int playing = tune_start(kind, idx);
+    plat_unlock(lock);
+    select_at = song_card_at = 0;
+    const char *words = playing ? "MY TUNE!" : "PLAY A TUNE!";
+    show_card(words, CARD_ITEM, now);
+    app_say(words, NULL);
 }
 
 static void panel_input(void)
@@ -445,16 +536,16 @@ static void panel_input(void)
             plat_unlock(lock);
             select_at = 0;
             song_card_at = 0;
-            toggle_song(now);
+            if (cc_state != CC_OFF || tune_playing)
+                stop_shows();         /* PLAY always stops what is going */
+            else
+                toggle_song(now);
         } else if (i == B_REC) {
             wake_up(now);
-            teach_on = !teach_on;
-            teach_pos = 0;
-            select_at = 0;
-            song_card_at = 0;
-            show_card(teach_on ? "PLAY ALONG" : "PLAY ALONG OFF", CARD_ITEM, now);
-            app_say(teach_on ? "PLAY ALONG" : "PLAY ALONG OFF", songs[song].name);
-            frame_pending = 1;
+            rec_down_at = now ? now : 1u;
+        } else if (i == B_SEQ && tune_playing) {
+            wake_up(now);
+            stop_shows();
         } else if (i == B_OCTDN || i == B_OCTUP) {
             shift_octave(i == B_OCTUP ? 1 : -1, now);
         } else if (i == B_ARP) {
@@ -465,8 +556,25 @@ static void panel_input(void)
             frame_pending = 1;
         } else {
             press_toy(i, now);
+            if (i == B_SEQ)
+                seq_down_at = now ? now : 1u;
         }
     }
+    /* A tap on REC plays along and a hold starts Copycat; SEQ's drum roll, held, leads into My tune. */
+    if (rec_down_at && !(buttons & (1u << B_REC))) {
+        rec_down_at = 0;
+        toggle_play_along(now);
+    } else if (rec_down_at && now - rec_down_at >= HOLD_MS) {
+        rec_down_at = 0;
+        start_copycat(now);
+    }
+    if (!(buttons & (1u << B_SEQ))) {
+        seq_down_at = 0;
+    } else if (seq_down_at && now - seq_down_at >= HOLD_MS) {
+        seq_down_at = 0;
+        play_my_tune(now);
+    }
+    copycat_tick(now);
 
     for (unsigned i = 0; changed && i < NKEYS; ++i) {
         uint32_t bit = 1u << i;
@@ -480,6 +588,7 @@ static void panel_input(void)
         } else {
             uint32_t lock = plat_lock();
             sound_note_off((int)i);
+            tune_note_off((int)i);
             sound_friends_off((int)i);
             sound_note_off(CHORD_OWNER + (int)i);
             sound_note_off(CHORD_OWNER + 30 + (int)i);
@@ -488,12 +597,15 @@ static void panel_input(void)
     }
 
     uint32_t lock = plat_lock();
-    int playing = song_playing;
+    int playing = song_playing, replaying = tune_playing, replayed = tune_done;
+    tune_done = 0;
     plat_unlock(lock);
+    if (replayed)
+        toy_visual(TOY_TADA, now);
     if (was_playing && !playing && !sleeping)
         start_party(now);
     was_playing = playing;
-    if (playing || keys)
+    if (playing || replaying || keys)
         last_input = now;
     if (!sleeping && now - last_input > NAP_MS)
         fall_asleep(now);
@@ -571,6 +683,16 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "teach_on")) *got = teach_on;
     else if (!strcmp(what, "song_card")) *got = song_card_at && now - song_card_at < SONG_CARD_MS;
     else if (!strcmp(what, "octave")) *got = octave;
+    else if (!strcmp(what, "copycat")) *got = cc_state;
+    else if (!strcmp(what, "copy_len")) *got = (int)cc_len;
+    else if (!strcmp(what, "copy_rig")) {           /* tests: the game asks for C D E G A C D E */
+        for (unsigned i = 0; i < CC_MAX; ++i)
+            cc_steps[i] = (uint8_t)(i % CC_PADS);
+        *got = 0;
+    }
+    else if (!strcmp(what, "tune")) *got = tune_playing;
+    else if (!strcmp(what, "visitor")) *got = visiting(now);
+    else if (!strcmp(what, "lit_keys")) *got = __builtin_popcount(previous_keys);
     else if (!strcmp(what, "chords")) *got = chord_mode;
     else if (!strcmp(what, "sleeping")) *got = sleeping + deep_sleep;
     else if (!strcmp(what, "party")) *got = party_at && now - party_at < PARTY_MS;

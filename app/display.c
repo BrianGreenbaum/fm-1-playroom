@@ -95,6 +95,9 @@ static float bounce_squash(float a)
     return .14f * (1.0f - (a - .42f) / .1f);
 }
 
+#include "copycat.c"
+#include "visitors.c"
+
 /* ---- the stage behind the cast ---- */
 
 static void sky(uint32_t now, int songs_stage)
@@ -378,7 +381,7 @@ static void cards(uint32_t now)
 {
     paper_still = 1;
     float t = (float)(now % 3600000u) * .001f;
-    int banner = song_banner(now);
+    int banner = cc_state != CC_OFF ? copycat_banner(now) : song_banner(now);
     if (top.word && !item_card_up(now))
         word_card(120, 34.0f + (float)banner, fm_minf(1.0f, .5f + age_s(top.at, now) * 8.0f), top.word, top.paper, top.ink);
     float ca = age_s(card_at, now);
@@ -992,6 +995,7 @@ static void take_events(uint32_t now)
         hit_black = (uint8_t)((0x252A52Au >> key) & 1u);
         hit_slot = (uint8_t)(drum_key_slot[key] < 0 ? 0 : drum_key_slot[key]);
         slot_at[hit_slot] = now;
+        visit_note(now);
         bubbles[bubble_cursor++ % 10u] = (Bubble){now, (uint8_t)key};
         frame_pending = 1;
     }
@@ -1051,6 +1055,8 @@ static void display_reset(void)
     shown_serial = note_serial;
     hit_at = teach_ok_at = swap_at = card_at = meter_at = 0;
     card_text = meter_label = NULL;
+    visit_at = visit_notes = 0;
+    visit_due = 24;
     memset(key_at, 0, sizeof key_at);
     memset(slot_at, 0, sizeof slot_at);
     memset(bubbles, 0, sizeof bubbles);
@@ -1098,6 +1104,7 @@ static void display_frame(void)
     default: stage_vehicles(now, t); break;
     }
     effects(now, t);
+    visitor_layer(now, t);
     cards(now);
     if (show_load) {                  /* the engine's load now and its peak in the last two seconds, and dropouts */
         static uint32_t peak_at;

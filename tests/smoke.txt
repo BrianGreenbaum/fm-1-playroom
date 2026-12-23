@@ -512,3 +512,100 @@ turn K2 -2
 wait 200
 expect canvas_cuts 0
 
+
+# With nothing sounding the engine rests, and a key wakes it.
+wait 12000
+expect resting 1
+key 7 down 100 0
+wait 60
+expect resting 0
+key 7 up
+
+# My tune: hold SEQ to hear the last thing you played. A tap is still just a drum roll.
+wait 5000
+key 7 down 100 0
+wait 200
+key 7 up
+wait 200
+key 9 down 100 0
+wait 200
+key 9 up
+wait 200
+key 11 down 100 0
+wait 200
+key 11 up
+expect tune_notes 3
+wait 1200
+tap SEQ
+expect tune 0
+press SEQ
+wait 760
+release SEQ
+expect tune 1
+wait 450
+expect lit_keys 1
+expect voices >0
+wait 3000
+expect tune 0
+expect tune_notes 3
+press SEQ
+wait 760
+release SEQ
+expect tune 1
+tap PLAY
+expect tune 0
+expect playing 0
+
+# Copycat: hold REC, watch, then copy. Right gets longer, wrong shows it again, REC ends it.
+wait 3000
+press REC
+wait 760
+release REC
+expect teach_on 0
+expect copycat 1
+expect copy_len 2
+expect copy_rig 0
+wait 950
+expect lit_keys 1
+shot copycat_show.png
+wait 1800
+expect copycat 2
+shot copycat_turn.png
+tapkey 7 100
+wait 60
+tapkey 9 100
+wait 60
+expect copycat 3
+expect copy_len 3
+expect copy_rig 0
+shot copycat_win.png
+wait 5000
+expect copycat 2
+tapkey 12 100
+wait 60
+expect copycat 2
+tapkey 14 100
+wait 60
+expect copycat 4
+expect copy_len 3
+shot copycat_oops.png
+wait 5000
+expect copycat 2
+tap REC
+expect copycat 0
+expect teach_on 0
+tap REC
+expect teach_on 1
+tap REC
+expect teach_on 0
+expect clean 1
+
+# A light runs out from each key, and a visitor drops in now and then.
+wait 2000
+key 13 down 100 0
+wait 90
+expect lit_keys >1
+key 13 up
+wait 1000
+expect lit_keys 0
+expect canvas_cuts 0

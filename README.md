@@ -32,6 +32,14 @@ Press **PLAY** and Playroom plays the song in the sound you have chosen, lightin
 
 Press **REC** to play along. REC lights, the next key of the tune lights up, and the banner says which one (PRESS C). Press it to move on: the banner flashes yellow for each right note. Finishing the whole song throws a party. Press REC again to stop playing along.
 
+## Copycat and My tune
+
+Hold **REC** for Copycat. Playroom plays two notes and lights their keys (COPY ME!), then five keys glow and it's your turn. Copy it right and the next one is a note longer, up to eight notes and a party. A wrong key gets a friendly boing and another look, and every other key still plays without counting. If nobody answers for a while it shows the notes once more. Tap REC or PLAY to stop. It works in every sound, drums too.
+
+Hold **SEQ** for My tune. Playroom always remembers the last thing you played, up to 64 notes. The drum roll leads in, your tune plays back with its keys lit, in whatever sound is picked now, and it ends with a ta-da. A new tune starts after four quiet seconds. Nothing is saved, so it's forgotten when the FM-1 is switched off.
+
+While you play freely, light runs out along the keys from every note. Every few dozen notes a visitor crosses the screen and hops along: a butterfly or a balloon, a turtle under the sea, or a little rocket in space.
+
 ## Spoken names
 
 A friendly voice (ElevenLabs, voice "Vexa") says the sound you pick with PRESET or ALGORITHM, and the song you pick
@@ -40,8 +48,8 @@ or a note is playing it says the name softly on top, and the music dips a little
 
 The takes are in `sounds/voice/` (one recording per bank, with each name's start and end in `items.json`).
 `python3 tools/make_voice.py app/voice_gen.h [preview_dir]` cuts them into 4-bit IMA ADPCM clips at 8 kHz
-(63 names, about 225 KB of flash). With trimmed/packed fonts and `boot_pack`, the app image is about 568 KB of the 581 KB slot (13.9 KB free).
-All five banks and all twelve songs are voiced; any new banks go last in `make_voice.py`, after the existing clips, so older offsets never move and any bank without a take in `sounds/voice/` stays silent.
+(63 names, about 225 KB of flash). With trimmed/packed fonts and `boot_pack`, the app image is about 615 KB of the 815 KB slot.
+All seven banks and all twelve songs are voiced; any new banks go last in `make_voice.py`, after the existing clips, so older offsets never move and any bank without a take in `sounds/voice/` stays silent.
 
 ## Knobs and buttons
 
@@ -55,8 +63,8 @@ All five banks and all twelve songs are voiced; any new banks go last in `make_v
 | GLO | Party. |
 | HOME | Nap time (silent). |
 | ARP | Chord mode on or off (ARP lights while on). Every key plays a chord that fits the white keys: the note plus the third and fifth up the C major scale, so any key sounds good. Black keys play a major chord. |
-| SAVE, SEQ | Ta-da and drum roll. |
-| REC | Play along with the selected song (see above). |
+| SAVE, SEQ | Ta-da and drum roll. Hold SEQ to hear My tune (see above). |
+| REC | Tap to play along with the selected song, hold for Copycat (see above). |
 | OCT−, OCT+ | Move the keys down or up an octave, two each way. The lit button shows the keys are shifted. Songs and play along are not affected. |
 | PLAY | Sing the selected song in the current sound. After SELECT picks a song, PLAY blinks green for a few seconds as a hint. |
 
@@ -73,6 +81,8 @@ peak over the last two seconds, and the dropouts since power-on (`plat_cpu_pct`,
 ## Sound levels
 
 Every sound is trimmed so its loudest note peaks at the same level, leaving headroom for chords, friends and songs. The voices pass a smooth block-lookahead limiter before the echo and room reverb, a gentle DC blocker to protect the speaker, and a second linked limiter before the output, whose clipper is perfectly clean below 70%. So a big stack turns down smoothly instead of distorting. `tools/level_audit.py` (after `./build.sh --host`) plays every sound in every setup and reports how hot each stage runs. `--calibrate` re-measures the trims.
+
+When everything has died away, echo and room included, the engine rests: it writes silence and skips the whole mix until the next note, toy or voice.
 
 ## Play it in the browser
 
@@ -105,7 +115,7 @@ From the simulator, choose **Install on FM-1**. In Chrome or Edge, connect the F
 
 You can also install that `.fwsc` file with [FM-Static](https://seajaysec.github.io/fm-static/). Playroom does not read or save patches or projects on the FM-1's flash, though switching firmwares can overwrite or leave behind another firmware's stored data—back up your patches and samples before switching. The [FM-1 Firmware Hub rescue guide](https://thefirmwarehub.com/kb/#the-usb-rescue) covers returning to stock.
 
-The device build passes all platform checks (568 KB image in a 581 KB slot with 13.9 KB free, 25 KB RAM code in `.ram_text` with dual-core voice rendering, 43 KB RAM, 306 KB pool).
+The device build passes all platform checks (615 KB image in an 815 KB slot, 25 KB RAM code in `.ram_text` with dual-core voice rendering, 44 KB RAM, 306 KB pool).
 
 ## Build and test
 
@@ -117,7 +127,7 @@ mkdir -p app/build/host/checks
 app/build/host/playroom_host tests/smoke.txt app/build/host/checks
 ```
 
-The smoke test covers banks, items, knobs, toys, the mash party, teaching, song playback, nap and wake, and drawing bounds.
+The smoke test covers banks, items, knobs, toys, the mash party, teaching, song playback, Copycat, My tune, the resting engine, nap and wake, and drawing bounds.
 
 ## Animal sounds
 

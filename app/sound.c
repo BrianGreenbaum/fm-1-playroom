@@ -25,7 +25,14 @@
 
 static inline __attribute__((always_inline)) int quiet_owner(int owner)
 {
-    return (owner >= CHORD_OWNER && owner < SONG_OWNER) || owner > PREVIEW_OWNER;
+    return (owner >= CHORD_OWNER && owner < SONG_OWNER) || (owner > PREVIEW_OWNER && owner < TUNE_OWNER) ||
+           owner >= TUNE_OWNER + NKEYS;
+}
+
+/* The panel key behind an owner, whether a finger or a replay pressed it; other owners stay as they are. */
+static inline int owner_key(int owner)
+{
+    return owner >= TUNE_OWNER && owner < TUNE_OWNER + NKEYS ? owner - TUNE_OWNER : owner;
 }
 
 #include "songs.c"
@@ -176,6 +183,9 @@ static uint32_t ambience_hold;          /* samples of rain or crickets left afte
 static int amb_space;                   /* the last note was in Outer space: no rain patter or crickets on the moon */
 static int amb_sea;                     /* the last note was Under the sea: rain is bubble bloops, and no crickets */
 static float amb_env, rain_lp, rain_lp2, drip_amp, drip_phase, drip_freq, cricket_t;
+static uint32_t quiet_samples;          /* silence so far: the engine rests after REST_AFTER of it */
+static int resting;
+static void tune_reset(void);
 static float trem_phase, wah_phase, wah_lp_l, wah_bp_l, wah_lp_r, wah_bp_r;
 
 /* Engine diagnostics. */
@@ -280,6 +290,8 @@ void app_panic(void)
 
 void sound_reset(void)
 {
+    tune_reset();
+    quiet_samples = 0;
     sound_kill();
     for (int i = 0; i < 256; ++i) {
         float y = (float)(int8_t)(uint8_t)i / 127.0f;
@@ -343,6 +355,7 @@ const int8_t drum_key_slot[NKEYS] = {
 
 static int drum_key(int owner, int note)
 {
+    owner = owner_key(owner);
     return owner < NKEYS ? owner : (int)fm_clampf((float)(note - 53), 0, NKEYS - 1);
 }
 
@@ -400,7 +413,7 @@ void sound_note_on(int owner, int kind, int idx, int note, float velocity, int c
     v->freq = note_hz((float)note + semis);
 
     if (kind == SRC_ANIMAL) {
-        int black = owner < NKEYS && ((0x252A52Au >> owner) & 1u);
+        int own = owner_key(owner), black = own < NKEYS && ((0x252A52Au >> own) & 1u);
         v->smp = black ? animal_alt_samples[idx] : animal_samples[idx];
         v->len = black ? animal_alt_lengths[idx] : animal_lengths[idx];
         float shift = black ? animal_alt_shift[idx] : animal_shift[idx];
@@ -621,7 +634,7 @@ void sound_note_on(int owner, int kind, int idx, int note, float velocity, int c
         return;
     NoteEvent *e = &note_events[note_serial & 15u];
     e->note = (uint8_t)note;
-    e->key = (uint8_t)(owner < NKEYS ? owner : note - 53);
+    e->key = (uint8_t)(owner_key(owner) < NKEYS ? owner_key(owner) : note - 53);
     e->song = owner == SONG_OWNER;
     ++note_serial;
     amb_space = kind == SRC_SPACE;
@@ -2222,6 +2235,8 @@ void song_stop(void)
     sound_friends_off(31);
 }
 
+#include "tune.c"
+
 static void sound_midi(void)
 {
     uint32_t pkt;
@@ -2339,6 +2354,11 @@ static float lim_env, mix_env;
 /* Lookahead peak envelope scratch buffer (only used when a block actually exceeds MIX_THRESH). */
 static float mix_ahead[APP_BLOCK];
 
+/* When everything has died away the engine rests: it writes silence and skips the echo, the room and the limiters.
+   It waits longer than the whole echo and room take to pass, so no tail is ever cut. */
+#define REST_AFTER (2u * ECHO_SIZE * 4u)
+#define REST_LEVEL .000001f
+
 void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 {
     cpu_load = plat_cpu_pct();
@@ -2389,6 +2409,7 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
 
     sound_midi();
     song_tick(frames);
+    tune_tick(frames);
 
     /* Silly stays in tune: every trick lands on the note that was played, or on its octave or fifth.
          >0   a slide-whistle scoop up into each note (up to a fifth) and a gentle tuned vibrato (<= 30 cents)
@@ -2443,6 +2464,20 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
         if (i & 1u) any_odd = 1;
         else any_even = 1;
     }
+
+    if (any_odd || any_even || toys[0].kind || toys[1].kind || click_gain > .0005f || say_clip >= 0 || say_duck < 1.0f ||
+        ambience_hold || amb_env > .001f)
+        quiet_samples = 0;
+    resting = quiet_samples >= REST_AFTER;
+    if (resting) {
+        float fall = fm_expf(-.00011f * (float)frames);
+        mix_env *= fall;
+        lim_env *= fall;
+        echo_active = 0;
+        memset(stereo, 0, 2u * frames * sizeof *stereo);
+        return;
+    }
+    float loudest = 0;
 
     int st = headphones_in;
     render_stereo_flag = st;
@@ -2752,6 +2787,7 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
                 if (ar > a) a = ar;
                 MEASURE(yr, peak_pre);
             }
+            if (a > loudest) loudest = a;
             lim_env = a > lim_env ? a : lim_env * .99989f;
             float g = lim_env > LIM_THRESH ? LIM_THRESH / lim_env : 1.0f;
             yl *= g;
@@ -2781,6 +2817,7 @@ void app_render(int32_t *stereo, uint32_t frames, uint32_t master_q12)
             stereo[2 * n + 1] = (int32_t)out_l;
         }
     }
+    quiet_samples = loudest < REST_LEVEL ? quiet_samples + frames : 0;
 #ifdef PLAT_HOST
     {
         uint32_t ns = (plat_ticks24() - render_t0) * 1000u / 24u / (frames ? frames : 1u);
@@ -2798,6 +2835,8 @@ int sound_expect(const char *what, int *got)
         *got = cost_frames[k] ? (int)(cost_ticks[k] * 1000u / 24u / cost_frames[k]) : 0;
         cost_ticks[k] = cost_frames[k] = 0;
     }
+    else if (!strcmp(what, "resting")) *got = resting;
+    else if (!strcmp(what, "tune_notes")) *got = (int)tune_count;
     else if (!strcmp(what, "render_ns")) { *got = (int)render_ns_max; render_ns_max = 0; }
     else if (!strcmp(what, "peak")) { *got = (int)(peak_seen * 100.0f); peak_seen = 0; }
     else if (!strcmp(what, "clean")) { *got = peak_seen < .7f && inner_clips == 0; peak_seen = 0; inner_clips = 0; }

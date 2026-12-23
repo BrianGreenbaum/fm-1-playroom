@@ -7,6 +7,7 @@
 #define SONG_OWNER 200
 #define CHORD_OWNER 100     /* 100..159: the extra notes of a chord, two per key */
 #define PREVIEW_OWNER 201
+#define TUNE_OWNER 210      /* 210..236: a key played by My tune or Copycat */
 #define FRIEND_OWNER 300
 
 /* Drum kits play on two groups of five white keys, C D E F G in each octave: the lit keys. */
@@ -64,6 +65,10 @@ extern volatile uint8_t active_pressure;   /* 0..127 max pressure on held keys, 
 extern volatile int song_playing;
 extern volatile unsigned song_index, song_pos;
 
+/* My tune: the last thing played on the keys, and its replay on the audio clock. */
+extern volatile int tune_playing, tune_done;
+extern volatile uint32_t tune_lit;      /* the keys it is holding */
+
 /* Engine diagnostics and speech state. */
 extern volatile uint32_t cpu_load, cpu_peak;
 extern volatile int say_clip, say_soft;
@@ -82,6 +87,11 @@ void sound_click(void);
 void song_set_source(int kind, int idx);
 void song_start(int kind, int idx);
 void song_stop(void);
+void tune_note_on(int key, int note, float velocity);
+void tune_note_off(int key);
+void tune_set_source(int kind, int idx);
+int tune_start(int kind, int idx);
+void tune_stop(void);
 void sound_say(int clip);
 void sound_preview(int kind, int idx, int note);
 int sound_active_voices(void);
