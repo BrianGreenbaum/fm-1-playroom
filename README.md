@@ -2,7 +2,7 @@
 
 Playroom is a toy box firmware for little kids. Every key makes a paper cut-out animal, instrument or drum kit bounce and sing. PLAY sings nursery songs, and the key lights teach the tune. Every other button is a toy sound, and nothing can be saved or broken.
 
-The art is drawn as paper cut-outs at 8 frames a second, like stop-motion, in a warm daytime palette with five weathers.
+The art is drawn as paper cut-outs at 8 frames a second, like stop-motion that starts over on every note, in a warm daytime palette with five weathers.
 
 ![Playroom on the browser simulator](demo/simulator.png)
 
@@ -131,6 +131,6 @@ The smoke test covers banks, items, knobs, toys, the mash party, teaching, song 
 
 ## Animal sounds
 
-The animal calls were generated with Google Gemini as 10-second clips. `tools/pick_calls.py` finds the call in each clip, removes background noise and pre-roll, and writes 8-bit mu-law at 11 kHz, about 1.3 seconds at most. `sounds/animals/picks.json` records which take was chosen. `tools/find_roots.py` measures each call's pitch into `sounds/animals/roots.json`, which you can edit by hand. A call without a clear pitch (bark, quack, oink) plays untuned.
+The animal calls were generated with Google Gemini as 10-second clips. `tools/pick_calls.py` finds the call in each clip, removes background noise and pre-roll, and writes 8-bit mu-law at 11 kHz, about 1.3 seconds at most. `sounds/animals/picks.json` records which take was chosen. The files keep the call as recorded. The build (`tools/make_samples.py`) gives a call that begins slowly, such as the cow or the bird, a quick start: it cuts the quiet lead-in and lifts what is left of it, so the animal answers the key at once. `tools/find_roots.py` measures each call's pitch into `sounds/animals/roots.json`, which you can edit by hand. A call without a clear pitch (bark, quack, oink) plays untuned.
 
 [MIT License](LICENSE) · [Third-party firmware notices](THIRD_PARTY_NOTICES.md)
