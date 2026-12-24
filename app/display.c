@@ -16,7 +16,7 @@ enum { CARD_BANK, CARD_ITEM, CARD_SONG };
 static PLAT_POOL uint16_t previous_image[SCREEN_W * SCREEN_H];
 static PLAT_POOL uint16_t transfer_strip[SCREEN_W * STRIP_H];
 static int have_previous, frame_pending;
-static uint32_t last_step = UINT32_MAX, shown_serial;
+static uint32_t step_from, last_step = UINT32_MAX, shown_serial;   /* step_from: the last hit, where the 8 a second count from */
 static uint32_t hit_at, key_at[NKEYS], slot_at[5], teach_ok_at, swap_at;
 static uint8_t hit_key_index, hit_slot, hit_black, hit_move;
 static uint32_t hit_count;
@@ -419,6 +419,9 @@ static Motion motion(uint32_t now, float t)
     float a = age_s(hit_at, now);
     /* each hit picks one of five small moves, never the same twice running; lean follows the key's side */
     float side = ((float)hit_key_index - 13.0f) / 13.0f, fade = a < .6f ? 1.0f - a / .6f : 0;
+    if (side > -.4f && side < .4f)            /* the middle keys lean enough to see, too */
+        side = side < 0 ? -.4f : .4f;
+    float led = a + .07f;                     /* the stretch and the wiggle begin at rest: start them a moment in, so the first picture moves */
     switch (hit_move) {
     case 0:                                   /* a hop */
         m.lift = bounce_lift(a);
@@ -430,16 +433,16 @@ static Motion motion(uint32_t now, float t)
         m.dx = side * 6.0f * fade;
         break;
     case 2:                                   /* stretch up tall */
-        m.sq = a < .5f ? -.12f * fm_sin_turns(a / .5f * .5f) : 0;
-        m.lift = bounce_lift(a) * .25f;
+        m.sq = led < .5f ? -.12f * fm_sin_turns(led / .5f * .5f) : 0;
+        m.lift = bounce_lift(led) * .25f;
         break;
     case 3:                                   /* two little hops */
         m.lift = (bounce_lift(a * 2.0f) + bounce_lift(a * 2.0f - .5f)) * .5f;
         m.sq = bounce_squash(a * 2.0f) * .5f;
         break;
     default:                                  /* a wiggle */
-        m.rot = .09f * fade * fm_sin_turns(a * 5.0f);
-        m.lift = bounce_lift(a) * .3f;
+        m.rot = .09f * fade * fm_sin_turns(led * 5.0f);
+        m.lift = bounce_lift(led) * .3f;
         break;
     }
     m.mouth = a < .45f ? 1.0f - a / .45f : 0;
@@ -996,6 +999,8 @@ static void take_events(uint32_t now)
         hit_slot = (uint8_t)(drum_key_slot[key] < 0 ? 0 : drum_key_slot[key]);
         slot_at[hit_slot] = now;
         visit_note(now);
+        step_from = now;              /* the stop-motion starts over on the hit, so its poses always land the same way */
+        last_step = UINT32_MAX;
         bubbles[bubble_cursor++ % 10u] = (Bubble){now, (uint8_t)key};
         frame_pending = 1;
     }
@@ -1079,16 +1084,20 @@ static unsigned put_num(char *b, unsigned n, uint32_t v)
     return n;
 }
 
+static uint32_t redraws;                /* pictures drawn, for the tests */
+
 static void display_frame(void)
 {
     uint32_t now = plat_ms();
     take_events(now);
-    uint32_t step = now / STEP_MS;
+    uint32_t step = (now - step_from) / STEP_MS;
     if (!frame_pending && (step == last_step || deep_sleep))
         return;                       /* in a deep nap the screen holds its last picture */
     frame_pending = 0;
+    if (step != last_step)
+        ++paper_step;
     last_step = step;
-    paper_step = step;
+    ++redraws;
     shape_serial = 0;
     top.word = NULL;
     float t = (float)(now % 3600000u) * .001f;

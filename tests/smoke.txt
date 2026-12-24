@@ -609,3 +609,113 @@ key 13 up
 wait 1000
 expect lit_keys 0
 expect canvas_cuts 0
+
+# A finger that wavers on a held key does not redraw the screen: only the 8 pictures a second do.
+turn PRESET -1
+wait 6000
+key 7 down 100 40
+wait 1000
+expect redraws >0
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+key 7 down 100 48
+wait 20
+key 7 down 100 40
+wait 20
+key 7 down 100 44
+wait 20
+expect redraws <11
+key 7 up
+expect canvas_cuts 0

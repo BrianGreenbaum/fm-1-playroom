@@ -638,10 +638,7 @@ static void panel_input(void)
         }
         plat_unlock(plock);
     }
-    if (max_press != active_pressure) {
-        active_pressure = max_press;
-        frame_pending = 1;
-    }
+    active_pressure = max_press;      /* the next stop-motion picture shows it: a finger always wavers, and must not redraw the screen */
 
     update_lights(now, buttons, keys);
     panel_buttons = buttons;
@@ -707,6 +704,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "show_load")) *got = show_load;
     else if (!strcmp(what, "say_soft")) *got = say_soft;
     else if (!strcmp(what, "pressure")) *got = active_pressure;
+    else if (!strcmp(what, "redraws")) { *got = (int)redraws; redraws = 0; }
     else return sound_expect(what, got);
     return 1;
 }
